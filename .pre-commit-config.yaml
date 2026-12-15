@@ -19,6 +19,6 @@ repos:
       - id: ruff-format
 
   - repo: https://github.com/kjiwa/.github
-    rev: 107b7fa9b9a1d4a68303df345b6b6e1dc94fd6d8 # main
+    rev: 5105bd6132693c81d44c8fdf68b65cf69eb5b03d # main
     hooks:
       - id: denylist
