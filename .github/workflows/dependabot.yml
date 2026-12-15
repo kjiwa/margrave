@@ -1,0 +1,11 @@
+name: dependabot
+
+on: pull_request
+
+permissions: {}
+
+jobs:
+  automerge:
+    uses: kjiwa/.github/.github/workflows/dependabot-automerge.yml@a04f2e9c78345dc5e3b3abf5fa13b4b3b500f39a # main
+    secrets:
+      AUTOMERGE_PRIVATE_KEY: ${{ secrets.AUTOMERGE_PRIVATE_KEY }}

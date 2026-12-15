@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "margrave"
+version = "0.1.0"
+description = "A West Marches campaign engine: SRD 5.1 rules, hex map and expeditions resolved in code, with a camosur activity"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.13"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Games/Entertainment :: Role-Playing",
+]
+
+[project.urls]
+Repository = "https://github.com/kjiwa/margrave"
+
+[project.optional-dependencies]
+camosur = ["camosur>=0.18.0,<0.19"]
+
+[project.entry-points."camosur.activities"]
+west_marches = "margrave.camosur.activity:WEST_MARCHES"
+
+[tool.setuptools.packages.find]
+include = ["margrave*"]
+exclude = ["*.tests", "*.tests.*"]
+
+[tool.setuptools.package-data]
+margrave = ["srd/*.json"]
+"margrave.camosur" = ["persona.example.toml", "web/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["margrave", "scripts"]
+pythonpath = ["."]
+addopts = ["--import-mode=importlib"]
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "C901", "PLR0911", "PLR0912", "PLR0915", "BLE", "RUF100"]
