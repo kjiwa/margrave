@@ -93,7 +93,7 @@ With no model, `!dnd` plays in full by command, without a story. The owner opens
 !dnd expedition end
 ```
 
-Replies during an expedition end with a `Next:` line of what works now. Entering town ends the expedition. Other text is not played.
+Replies during an expedition end with a `Next:` line of what works now. Other text is not played.
 
 ### Rules and play
 
