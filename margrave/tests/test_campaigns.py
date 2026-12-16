@@ -31,6 +31,7 @@ def started(repo, *party, now=1000.0):
 def test_create_expedition_numbers_them_per_campaign(repo):
     first = proposed(repo, "ada")
     second = proposed(repo, "bob")
+    repo.create_campaign("other", 8)
     other = campaigns.create_expedition(
         repo, "other", expedition.propose("", "cy", "x", [], policy=TEXT)
     )

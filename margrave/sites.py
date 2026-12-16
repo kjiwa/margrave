@@ -38,6 +38,10 @@ HAZARD_DICE = (
 )
 
 
+class SiteError(ValueError):
+    """A site question the rules cannot answer."""
+
+
 @dataclass(frozen=True)
 class Site:
     name: str
@@ -67,4 +71,4 @@ def hazard(level: int, severity: int) -> str:
     for highest, dice in HAZARD_DICE:
         if level <= highest:
             return dice[severity - 1]
-    raise ValueError(f"no hazard damage for level {level}")
+    raise SiteError(f"no hazard damage for level {level}")

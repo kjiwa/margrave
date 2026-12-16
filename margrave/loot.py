@@ -30,15 +30,18 @@ def mean_cp(tier: int) -> int:
 
 
 def share(pcs: Mapping[str, Character], total: int) -> Split:
-    """`pcs` with `total` cp split by shares among the living; the first takes the
-    remainder."""
+    """`pcs` with `total` cp split by shares among the living; the first living player
+    takes the remainder, or the first hireling when no player lives."""
     living = {h: c for h, c in pcs.items() if c.status != DEAD}
     whole = sum(map(shares, living.values()))
     cuts = {h: total * shares(c) // whole for h, c in living.items()}
     extra = total - sum(cuts.values())
+    heir = next(
+        (h for h, c in living.items() if c.hirer is None), next(iter(living), None)
+    )
     paid = {
-        h: replace(c, money=c.money + cuts[h] + (extra if i == 0 else 0))
-        for i, (h, c) in enumerate(living.items())
+        h: replace(c, money=c.money + cuts[h] + (extra if h == heir else 0))
+        for h, c in living.items()
     }
     players = [cuts[h] for h, c in living.items() if c.hirer is None]
     hired = [cuts[h] for h, c in living.items() if c.hirer is not None]

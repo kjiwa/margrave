@@ -1,8 +1,9 @@
 from dataclasses import replace
+from random import Random
 
 import pytest
 
-from margrave import campaigns, expedition, roster, table, town
+from margrave import actions, campaigns, expedition, roster, table, town
 from margrave.characters import DEAD, Character, build
 from margrave.expedition import ExpeditionError
 from margrave.roster import RosterError
@@ -248,3 +249,23 @@ def test_an_expedition_that_could_not_be_brought_home_is_not_reported_ended(
     repo.put_expedition(CAMPAIGN, active)
     monkeypatch.setattr(table, "bring_home", lambda *args, **kwargs: False)
     assert end(repo) == []
+
+
+def play_at(repo, exp, now):
+    """A party turn at `now`, saved."""
+    t = table.load(repo, CAMPAIGN, exp, Random(1), now, frozenset({"ada"}), policy=TEXT)
+    t, made = actions.call(t, "roll", {"dice": "1d4"})
+    assert made.ok and table.save(repo, t)
+
+
+def test_an_expedition_played_at_t_is_not_brought_home_before_t_plus_the_limit(repo):
+    exp = away_in(repo, NOW)
+    limit = expedition.idle_limit(repo.campaign(CAMPAIGN))
+    play_at(repo, exp, NOW + limit - HOUR)
+    early = roster.upkeep(repo, TEXT, CAMPAIGN, NOW + limit + 60, "GM", closed=False)
+    assert early == []
+    assert in_repo(repo, exp).status == expedition.ACTIVE
+    late = roster.upkeep(
+        repo, TEXT, CAMPAIGN, NOW + 2 * limit - HOUR, "GM", closed=False
+    )
+    assert [e.id for e in late] == [exp.id]

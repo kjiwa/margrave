@@ -120,7 +120,7 @@ def _require_uncleared_target(
     """Another expedition can clear a contract's site while it waits to start."""
     if exp.target is None or not sites.cleared(repo.hexes(campaign).get(exp.target)):
         return
-    site = sites.site(repo.campaign(campaign)["seed"], *exp.target)
+    site = sites.site(campaigns.seed(repo, campaign), *exp.target)
     assert site is not None  # only a site can be cleared
     raise RosterError(
         f'the {site.name} is already cleared; "{policy.command("expedition", "leave")}", '

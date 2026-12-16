@@ -69,11 +69,11 @@ def load(
     `rng` rolls the dice, `now` is in seconds since the epoch and `actors` are the
     handles whose lines the turn answers; their hirelings act with them. `on_failure`
     is called with the action's name and the exception when an action raises
-    unexpectedly. Raises `KeyError` when there is no such campaign.
+    unexpectedly. Raises `LookupError` when there is no such campaign.
     """
     return Table(
         campaign=campaign,
-        seed=repo.campaign(campaign)["seed"],
+        seed=campaigns.seed(repo, campaign),
         rng=rng,
         now=now,
         expedition=exp,
@@ -140,9 +140,10 @@ def settle(repo: Repository, table: Table, author: str) -> bool:
 
 def contracts(repo: Repository, campaign: str) -> list[town.Contract]:
     """The contracts on the board: sites not cleared and not an open expedition's target."""
-    seed = repo.campaign(campaign)["seed"]
     return town.board(
-        seed, repo.hexes(campaign), campaigns.open_targets(repo, campaign)
+        campaigns.seed(repo, campaign),
+        repo.hexes(campaign),
+        campaigns.open_targets(repo, campaign),
     )
 
 

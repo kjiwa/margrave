@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from margrave.srd import Srd
+from margrave.text import printable
 
 __all__ = [
     "ALIVE",
@@ -138,9 +139,11 @@ def _abilities(
 
 def build(srd: Srd, name: str, race: str, class_: str) -> Character:
     """A new level 1 character of `race` and `class_`, with the standard array and the
-    class's starting gear. Raises `CharacterError` for a race or class not in `srd`.
-    `name` is not validated.
+    class's starting gear. Raises `CharacterError` for a race or class not in `srd`, or
+    a name that is empty or not printable ASCII.
     """
+    if not name.strip() or not printable(name):
+        raise CharacterError("a name is not empty and is printable ASCII")
     if race not in srd.races:
         raise CharacterError(f"unknown race {race!r}: use {', '.join(srd.races)}")
     if class_ not in srd.classes:

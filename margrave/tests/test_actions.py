@@ -1225,3 +1225,65 @@ def test_every_speaker_bound_tool_includes_the_hireling():
     assert {s.name for s in actions.SPECS if phrase in s.description} == bound
     refused = run(led(bob="alive"), "rest", pc="bob")[1]
     assert phrase in refused
+
+
+def test_a_party_member_answers_to_its_handle_and_its_name_in_any_case():
+    party = {"Ada": pc(name="Zed")}
+    for who in ("Ada", "ada", "ADA", "Zed", "zed", "ZED"):
+        t = make(ScriptedRng(12), pcs=party, actors=("Ada",))
+        _, line, ok = run(t, "check", pc=who, test="Stealth", dc=10)
+        assert ok, who
+        assert line.startswith("Zed Stealth")
+
+
+def test_the_handle_of_a_call_is_the_handle_as_stored():
+    t = make(pcs={"Ada": pc(name="Zed")}, actors=("Ada",))
+    assert actions.handle_of(t, {"pc": "zed"}) == "Ada"
+    assert actions.handle_of(t, {"pc": "ADA"}) == "Ada"
+
+
+WHOLE_NUMBER_ARGUMENTS = [
+    ("check", {"pc": "ada", "test": "Stealth"}, "dc", "dc must be a whole number"),
+    (
+        "cast",
+        {"pc": "ada", "spell": "Cure Wounds"},
+        "slot",
+        "slot must be a whole number",
+    ),
+    ("rest", {"pc": "ada"}, "hit_dice", "hit_dice must be a whole number"),
+]
+
+
+@pytest.mark.parametrize("bad", ["--5", "1.5", "", "-", "\u00b2", "9" * 5000, True])
+@pytest.mark.parametrize(("name", "args", "key", "message"), WHOLE_NUMBER_ARGUMENTS)
+def test_an_integer_argument_that_is_not_a_whole_number_names_itself(
+    name, args, key, message, bad
+):
+    wiz = pc("Cleric")
+    t = make(pcs={"ada": wiz, "bob": pc(name="bob")})
+    if name == "check":
+        args = {**args, "dc": 10}
+    after, line, ok = run(t, name, **{**args, key: bad})
+    assert not ok and after is t
+    assert line == f"error: {message}"
+
+
+@pytest.mark.parametrize("good", ["5", " 5 ", 5])
+def test_an_integer_argument_may_be_a_whole_number_or_its_text(good):
+    _, line, ok = run(make(ScriptedRng(12)), "check", pc="ada", test="Stealth", dc=good)
+    assert ok and f"vs DC {int(good)}" in line
+
+
+def test_a_resolved_call_is_the_partys_turn():
+    t = make(ScriptedRng(4, 3), paused=True)
+    t = replace(t, now=NOW + 600)
+    after, made = actions.call(t, "roll", {"dice": "2d6"})
+    assert made.ok
+    assert (after.expedition.last_turn, after.expedition.paused) == (NOW + 600, False)
+
+
+def test_a_refused_call_is_not_a_turn():
+    t = replace(make(paused=True), now=NOW + 600)
+    after, made = actions.call(t, "roll", {"dice": "1d7"})
+    assert not made.ok
+    assert (after.expedition.last_turn, after.expedition.paused) == (None, True)

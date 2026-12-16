@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from margrave.text import TextPolicy
+from margrave.text import TextPolicy, printable
 
 MAX_CHARS = 300
 
@@ -25,7 +25,7 @@ def entry(
         raise JournalError("journal text is empty")
     if len(text) > MAX_CHARS:
         raise JournalError(f"journal text is over {MAX_CHARS} characters")
-    if not all(" " <= c <= "~" for c in text):
+    if not printable(text):
         raise JournalError("journal text must be printable ASCII")
     if policy.names_someone(text):
         raise JournalError("journal text carries a personal identifier")

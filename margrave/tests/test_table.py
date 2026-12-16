@@ -163,3 +163,9 @@ def test_a_done_contract_pays_nothing_when_nobody_comes_home_alive(repo):
     (entry,) = repo.journal(CAMPAIGN, 5)
     assert "bounty" not in entry["text"]
     assert not saved.done
+
+
+def test_load_names_a_campaign_that_does_not_exist(repo):
+    exp = away_in(repo, NOW - HOUR)
+    with pytest.raises(LookupError, match="no campaign 'nope'"):
+        table.load(repo, "nope", exp, Random(1), NOW, frozenset(), policy=TEXT)

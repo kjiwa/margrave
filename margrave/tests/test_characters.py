@@ -97,3 +97,13 @@ def test_from_item_does_not_share_state():
     sheet = Character.from_item(item)
     item["gear"]["Longsword"] = 9
     assert sheet.gear["Longsword"] == 1
+
+
+@pytest.mark.parametrize("name", ["", "   \t", "Ad\u00e9", "Ada\n", "\uff21da"])
+def test_build_refuses_a_name_that_is_empty_or_not_printable_ascii(name):
+    with pytest.raises(CharacterError, match="name"):
+        build(srd, name, "Human", "Fighter")
+
+
+def test_build_keeps_a_long_name_as_given():
+    assert build(srd, "A" * 500, "Human", "Fighter").name == "A" * 500

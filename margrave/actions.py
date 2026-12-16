@@ -5,6 +5,7 @@ result line; a ValueError rejects the call and changes nothing. The model never 
 a number the result lines and its prompt did not give it.
 """
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -14,12 +15,14 @@ from margrave import dice, encounters, expedition, hexmap, loot, rules, sites
 from margrave.characters import ALIVE, DEAD, DYING, STABLE, Character
 from margrave.srd import ABILITIES, DAMAGE_TYPES
 from margrave.table import Table, srd
+from margrave.text import printable
 
 __all__ = ["SPECS", "ActionSpec", "Call", "call"]
 
 STATUSES = (ALIVE, DYING, STABLE, DEAD)
 MAX_RESULT = 619  # a save spell felling ten foes, the most a party of five can face, measured in the tests
 MAX_NOTES = 5
+WHOLE = re.compile(r"-?[0-9]{1,18}")  # Python's int() refuses longer runs of digits
 NOTE_CHARS = 120
 ASIDE = (
     "\x1f"  # what follows it in a result line is for the model only, never the channel
@@ -107,8 +110,10 @@ def _run(table: Table, name: str, args: dict[str, Any]) -> tuple[Table, str, boo
         return table, "error: the tool failed", False, ""
     public, _, aside = line.partition(ASIDE)
     line, public = _short(public + aside), _short(public)
-    log = expedition.add_log(after.expedition, public)
-    return replace(after, expedition=log), line, True, public
+    played = replace(
+        expedition.add_log(after.expedition, public), last_turn=after.now, paused=False
+    )
+    return replace(after, expedition=played), line, True, public
 
 
 def _short(line: str) -> str:
@@ -154,7 +159,7 @@ def _text(args: dict[str, Any], key: str) -> str:
 
 def _plain(table: Table, text: str, what: str, limit: int) -> str:
     """`text` when it is plain ASCII within `limit` and names no one."""
-    if len(text) > limit or not all(" " <= c <= "~" for c in text):
+    if len(text) > limit or not printable(text):
         raise ActionError(f"{what} is plain ASCII, up to {limit} characters")
     if table.policy.names_someone(text):
         raise ActionError(f"{what} must not carry a personal identifier")
@@ -163,7 +168,7 @@ def _plain(table: Table, text: str, what: str, limit: int) -> str:
 
 def _int(args: dict[str, Any], key: str, default: int | None = None) -> int:
     value = args.get(key, default)
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+    if isinstance(value, str) and WHOLE.fullmatch(value.strip()):
         value = int(value)
     if not isinstance(value, int) or isinstance(value, bool):
         raise ActionError(f"{key} must be a whole number")
@@ -184,8 +189,9 @@ def _named(wanted: str, names: Iterable[str], what: str) -> str:
 
 def _resolve_pc(table: Table, who: str) -> tuple[str, Character]:
     key = who.casefold()
-    if key in table.pcs:
-        return key, table.pcs[key]
+    handles = {handle.casefold(): handle for handle in table.pcs}
+    if key in handles:
+        return handles[key], table.pcs[handles[key]]
     for handle, character in table.pcs.items():
         if character.name.casefold() == key:
             return handle, character
@@ -546,7 +552,7 @@ def _cast(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
         _recipient(table, args, handle) if effect == "heal" else (handle, character)
     )
     ac = _foe_ac(foes[0]) if foes and "attack" in spell else None
-    slot = _int(args, "slot") if args.get("slot") else None
+    slot = None if args.get("slot") in (None, 0) else _int(args, "slot")
     caster, result = rules.cast(
         srd(), character, name, table.rng, ac, slot, _mode(args)
     )

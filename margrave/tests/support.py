@@ -43,7 +43,7 @@ class ScriptedRng:
 def memory_repository():
     """An in-memory repository holding a campaign named `CAMPAIGN`."""
     repo = MemoryRepository()
-    assert repo.create_campaign(CAMPAIGN, 7, "Oakby")
+    assert repo.create_campaign(CAMPAIGN, 7)
     return repo
 
 

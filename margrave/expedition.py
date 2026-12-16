@@ -8,7 +8,7 @@ from margrave import characters, rules, town
 from margrave.characters import ALIVE, Character
 from margrave.hexmap import Hex
 from margrave.srd import Srd
-from margrave.text import TextPolicy
+from margrave.text import TextPolicy, printable
 
 __all__ = [
     "ACTIVE",
@@ -123,7 +123,7 @@ def propose(
     when `leader` is in an open one of `others`.
     """
     goal = goal.strip()
-    if not goal or len(goal) > GOAL_MAX or not all(" " <= c <= "~" for c in goal):
+    if not goal or len(goal) > GOAL_MAX or not printable(goal):
         raise ExpeditionError(f"a goal is 1 to {GOAL_MAX} printable ASCII characters")
     if policy.names_someone(goal):
         raise ExpeditionError("a goal cannot carry a personal identifier")
