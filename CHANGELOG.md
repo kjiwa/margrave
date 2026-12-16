@@ -18,6 +18,7 @@
 - `TextPolicy()` has defaults: nothing names someone, and a command is its words joined by spaces. `policy` is optional everywhere it appears.
 - `margrave.testing`: `ScriptedRng` and builders for a character, a table, a party away and a hireling.
 - `campaigns.seed`, `srd.bundled`, `table.contracts` and `idle_s` on the in-memory repository.
+- `actions.TURN` and `actions.BONUSED`, the round's marks in `Expedition.spent`; `expedition.GOAL_MAX`; `sites.ADJECTIVES`.
 
 ### Fixed
 

@@ -18,7 +18,17 @@ from margrave.srd import ABILITIES, DAMAGE_TYPES, EFFECTS, bundled
 from margrave.table import Table
 from margrave.text import printable
 
-__all__ = ["NOTED", "REST", "SPECS", "ActionSpec", "Call", "call", "spawn"]
+__all__ = [
+    "BONUSED",
+    "NOTED",
+    "REST",
+    "SPECS",
+    "TURN",
+    "ActionSpec",
+    "Call",
+    "call",
+    "spawn",
+]
 
 STATUSES = (ALIVE, DYING, STABLE, DEAD)
 MAX_RESULT = 619  # a save spell felling ten foes, the most a party of five can face, measured in the tests
@@ -45,8 +55,12 @@ APPROACH_CHECK = "Perception"
 REST = "rest:"
 """The prefix of the `Expedition.spent` key that marks a player's short rest at this hex:
 `rest:` and the handle."""
-TURN = "turn:"  # in `Expedition.spent`: whose turn this round is used
-BONUSED = "bonus:"  # and whose bonus action
+TURN = "turn:"
+"""The prefix of the `Expedition.spent` key that marks a player's turn as used this round:
+`turn:` and the handle."""
+BONUSED = "bonus:"
+"""The prefix of the `Expedition.spent` key that marks a player's bonus action as used
+this round: `bonus:` and the handle."""
 
 
 class ActionSpec(NamedTuple):

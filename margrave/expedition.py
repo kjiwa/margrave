@@ -14,6 +14,7 @@ from margrave.text import TextPolicy, printable
 __all__ = [
     "ACTIVE",
     "DONE",
+    "GOAL_MAX",
     "MAX_HIRELINGS",
     "PROPOSED",
     "Expedition",
@@ -35,6 +36,7 @@ DONE = "done"
 DEFAULT_IDLE_S = 3 * 3600
 LOG_MAX = 60
 GOAL_MAX = 100
+"""The most characters an expedition's goal may hold."""
 MAX_HIRELINGS = 2
 HIRE_PREFIX = "hire:"
 TUPLE_FIELDS = ("party", "hex", "log", "foes", "spent", "target", "camped")

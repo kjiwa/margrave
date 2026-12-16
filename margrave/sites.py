@@ -7,6 +7,7 @@ from typing import Any
 from margrave import hexmap
 
 __all__ = [
+    "ADJECTIVES",
     "KINDS",
     "Site",
     "SiteError",
@@ -29,6 +30,7 @@ ADJECTIVES = (
     "Pale",
     "Drowned",
 )
+"""The first word of a site's name; the second is the hex's feature."""
 STAGES = {
     "ruins": ("a tumbled gatehouse", "the guarded hall", "the buried vault"),
     "cave": ("a narrow mouth", "the bone-strewn dark", "the deep chamber"),
