@@ -14,7 +14,7 @@ from camosur.brain.turn.people import observe
 from camosur.brain.turn.session import BACKLOG_EVENTS, BACKLOG_SECONDS, open_session
 
 from margrave import campaigns, characters, expedition
-from margrave.camosur import camp_lines, gm, guide
+from margrave.camosur import gm, guide, paused_lines
 from margrave.camosur.activity import WEST_MARCHES
 from margrave.camosur.commands import TEXT
 from margrave.camosur.store import campaign_store
@@ -295,7 +295,7 @@ def test_tick_in_hard_spend_posts_one_camp_line_a_day_and_marks_answered(
     feed.line(PK, BOB, "!dnd and I look around")
     WEST_MARCHES.tick(held(west_marches_app))
     assert [i["text"] for i in outbox(db)].count(
-        camp_lines(west_marches_app.persona)[0]
+        paused_lines(west_marches_app.persona)[0]
     ) == 1
     assert west_marches_app.store.pk_state(PK)["answered"] > last["sk"]
 
@@ -312,7 +312,7 @@ def test_a_turn_the_budget_stops_leaves_the_expedition_paused(
     llm.use(ScriptedBedrock())
     feed.line(PK, ALICE, "!dnd I open the door")
     WEST_MARCHES.tick(held(west_marches_app))
-    assert camp_lines(west_marches_app.persona)[0] in sent(db)
+    assert paused_lines(west_marches_app.persona)[0] in sent(db)
     assert stored(west_marches_app, exp).paused
 
 

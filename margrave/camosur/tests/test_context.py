@@ -3,10 +3,10 @@ from dataclasses import replace
 import pytest
 from camosur.brain.limits import LIMITS
 
-from margrave import hexmap, sites, tools
+from margrave import actions, hexmap, sites
 from margrave.camosur import context, gm
 from margrave.camosur.commands import TEXT
-from margrave.tests.test_tools import KOBOLD, make, pc
+from margrave.tests.test_actions import KOBOLD, make, pc
 
 HEARD = [
     {
@@ -92,7 +92,7 @@ def test_the_gm_is_told_of_no_roll_that_code_owns():
         assert "on its turn" not in text
     assert "Code rolls the foes' attacks and the death saves" in context.RULES
     assert "In a fight code acts for the hirelings" in context.RULES
-    for spec in tools.SPECS:
+    for spec in actions.SPECS:
         if spec.name in gm.CODE_ROLLED:
             assert "Code rolls" in spec.description
 
@@ -106,11 +106,11 @@ def test_the_gm_is_told_of_no_roll_that_code_owns():
 )
 def test_a_tool_that_refuses_a_hireling_in_a_fight_says_so(name, args):
     party = {"ada": pc(), "hire:1": pc(name="Bram", hirer="ada")}
-    board = make(pcs=party, foes=(tools.spawn("Goblin", 1),))
+    board = make(pcs=party, foes=(actions.spawn("Goblin", 1),))
     board = replace(board, actors=frozenset(party))
-    _, made = tools.call(board, name, {"pc": "Bram", **args})
+    _, made = actions.call(board, name, {"pc": "Bram", **args})
     assert "fights when the round ends" in made.line
-    (spec,) = (s for s in tools.SPECS if s.name == name)
+    (spec,) = (s for s in actions.SPECS if s.name == name)
     assert "While foes stand a hireling is refused" in spec.description
 
 

@@ -2,6 +2,7 @@
 
 import importlib
 import importlib.metadata
+import importlib.resources
 import pkgutil
 import sys
 
@@ -36,8 +37,14 @@ def check_names() -> None:
         )
 
 
+def check_typed() -> None:
+    if not importlib.resources.files("margrave").joinpath("py.typed").is_file():
+        sys.exit("the wheel has no margrave/py.typed")
+
+
 def core() -> None:
     check_names()
+    check_typed()
     for name in module_names():
         if not in_adapter(name):
             importlib.import_module(name)

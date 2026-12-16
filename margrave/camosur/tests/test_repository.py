@@ -3,7 +3,7 @@
 import pytest
 from camosur.brain.store import Store
 
-from margrave import expedition
+from margrave import campaigns, expedition, table
 from margrave.camosur.commands import TEXT
 from margrave.camosur.store import campaign_store
 from margrave.camosur.tests.support import open_campaign
@@ -99,3 +99,18 @@ def test_a_transaction_inside_another_joins_it(repo):
         with repo.transaction():
             repo.put_pc(CAMPAIGN, "ada", {"hp": 1})
     assert repo.pc(CAMPAIGN, "ada") == {"hp": 1}
+
+
+def test_a_finished_expedition_is_not_saved_over(repo):
+    sheet = build(SRD, "Ada", "Human", "Fighter")
+    repo.put_pc(CAMPAIGN, "ada", sheet.item())
+    exp = expedition.propose("0001", "ada", "find the tower", [], policy=TEXT)
+    active, _ = expedition.start(exp, {"ada": sheet}, 100.0)
+    repo.put_expedition(CAMPAIGN, active)
+    assert table.bring_home(repo, CAMPAIGN, active, 200.0, policy=TEXT)
+    home = repo.pc(CAMPAIGN, "ada")
+
+    assert not campaigns.save_expedition(repo, CAMPAIGN, active, {})
+    assert not table.bring_home(repo, CAMPAIGN, active, 300.0, policy=TEXT)
+    assert repo.pc(CAMPAIGN, "ada") == home
+    assert len(repo.journal(CAMPAIGN, 10)) == 1

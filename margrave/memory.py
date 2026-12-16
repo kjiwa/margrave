@@ -4,23 +4,29 @@ from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
+from typing import Any
 
 from margrave.expedition import Expedition
+from margrave.hexmap import Hex
+
+__all__ = ["MemoryRepository"]
 
 
 class MemoryRepository:
-    """Items go in and out as copies, as they would through a database."""
+    """A `margrave.repository.Repository` held in memory. Items go in and out as copies,
+    as they would through a database."""
 
     def __init__(self) -> None:
-        self._campaigns: dict[str, dict] = {}
-        self._pcs: dict[str, dict[str, dict]] = defaultdict(dict)
-        self._expeditions: dict[str, dict[str, dict]] = defaultdict(dict)
-        self._hexes: dict[str, dict[tuple, dict]] = defaultdict(dict)
-        self._journal: dict[str, list[dict]] = defaultdict(list)
+        self._campaigns: dict[str, dict[str, Any]] = {}
+        self._pcs: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+        self._expeditions: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+        self._hexes: dict[str, dict[Hex, dict[str, Any]]] = defaultdict(dict)
+        self._journal: dict[str, list[dict[str, Any]]] = defaultdict(list)
         self._depth = 0
 
     def create_campaign(self, name: str, seed: int, town: str = "town") -> bool:
-        """False when the name is taken."""
+        """Adds a campaign with its map `seed` and the name of its `town`; False, writing
+        nothing, when `name` is taken."""
         if name in self._campaigns:
             return False
         self._campaigns[name] = {"seed": seed, "town": town}
@@ -41,7 +47,7 @@ class MemoryRepository:
         finally:
             self._depth = 0
 
-    def _state(self) -> tuple:
+    def _state(self) -> tuple[dict[Any, Any], ...]:
         return (
             self._campaigns,
             self._pcs,
@@ -50,27 +56,27 @@ class MemoryRepository:
             self._journal,
         )
 
-    def _restore(self, state: tuple) -> None:
+    def _restore(self, state: tuple[dict[Any, Any], ...]) -> None:
         for held, saved in zip(self._state(), state, strict=True):
             held.clear()
             held.update(saved)
 
-    def campaign(self, name: str) -> dict:
+    def campaign(self, name: str) -> dict[str, Any]:
         return deepcopy(self._campaigns.get(name, {}))
 
-    def campaign_pcs(self, campaign: str) -> dict[str, dict]:
+    def campaign_pcs(self, campaign: str) -> dict[str, dict[str, Any]]:
         return deepcopy(self._pcs[campaign])
 
-    def pc(self, campaign: str, handle: str) -> dict:
+    def pc(self, campaign: str, handle: str) -> dict[str, Any]:
         return deepcopy(self._pcs[campaign].get(handle, {}))
 
-    def create_pc(self, campaign: str, handle: str, item: dict) -> bool:
+    def create_pc(self, campaign: str, handle: str, item: dict[str, Any]) -> bool:
         if handle in self._pcs[campaign]:
             return False
         self._pcs[campaign][handle] = deepcopy(item)
         return True
 
-    def put_pc(self, campaign: str, handle: str, item: dict) -> None:
+    def put_pc(self, campaign: str, handle: str, item: dict[str, Any]) -> None:
         self._pcs[campaign][handle] = deepcopy(item)
 
     def expeditions(self, campaign: str) -> dict[str, Expedition]:
@@ -82,15 +88,15 @@ class MemoryRepository:
     def put_expedition(self, campaign: str, exp: Expedition) -> None:
         self._expeditions[campaign][exp.id] = deepcopy(exp.item())
 
-    def hexes(self, campaign: str) -> dict[tuple, dict]:
+    def hexes(self, campaign: str) -> dict[Hex, dict[str, Any]]:
         return deepcopy(self._hexes[campaign])
 
-    def put_hex(self, campaign: str, q: int, r: int, item: dict) -> None:
+    def put_hex(self, campaign: str, q: int, r: int, item: dict[str, Any]) -> None:
         self._hexes[campaign][(q, r)] = deepcopy(item)
 
-    def journal(self, campaign: str, limit: int) -> list[dict]:
+    def journal(self, campaign: str, limit: int) -> list[dict[str, Any]]:
         newest = sorted(self._journal[campaign], key=lambda item: item["at"])
         return deepcopy(newest[::-1][:limit])
 
-    def add_journal(self, campaign: str, now: float, entry: dict) -> None:
+    def add_journal(self, campaign: str, now: float, entry: dict[str, Any]) -> None:
         self._journal[campaign].append({**deepcopy(entry), "at": now})

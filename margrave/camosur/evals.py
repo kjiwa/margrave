@@ -25,9 +25,9 @@ from camosur.brain.limits import screen
 from camosur.brain.persona import Persona
 from camosur.brain.transport import display_name as nick_of
 
-from margrave import characters, expedition, hexmap, rounds, table, tools
+from margrave import actions, characters, expedition, hexmap, rounds, table
 from margrave.camosur import ROUTE as NAME
-from margrave.camosur import context, gm, guide
+from margrave.camosur import context, gm, guide, log_failure
 from margrave.camosur.commands import TEXT
 
 OFFERED = ("all", "none")  # a game turn with free text, or one code played alone
@@ -54,7 +54,7 @@ class Turn(NamedTuple):
     """A game turn as the GM meets it: the table, what code rolled and who spoke."""
 
     table: table.Table
-    calls: tuple[tools.Call, ...]
+    calls: tuple[actions.Call, ...]
     speakers: frozenset[str]
 
 
@@ -67,7 +67,7 @@ def setup(raw: dict) -> Setup:
     spec = raw["table"]
     return Setup(
         seed=spec["seed"],
-        hex=tuple(spec["hex"]),
+        hex=(spec["hex"][0], spec["hex"][1]),
         goal=spec["goal"],
         party=spec["party"],
         foes=tuple(spec.get("foes", ())),
@@ -77,15 +77,21 @@ def setup(raw: dict) -> Setup:
     )
 
 
+def _setup(case: Case) -> Setup:
+    if not isinstance(case.setup, Setup):
+        raise TypeError(f"not a game case's setup: {case.setup!r}")
+    return case.setup
+
+
 def board(case: Case) -> table.Table:
     """The case's table with fresh dice; the speakers of the last `focus` lines act."""
-    setup = case.setup
+    setup = _setup(case)
     pcs = {h: _character(spec) for h, spec in setup.party.items()}
     counted: Counter = Counter()
     foes = []
     for name in setup.foes:
         counted[name] += 1
-        foes.append(tools.spawn(name, counted[name]))
+        foes.append(actions.spawn(name, counted[name]))
     players = tuple(h for h, c in pcs.items() if c.hirer is None)
     exp = expedition.Expedition(
         id="0001",
@@ -113,6 +119,7 @@ def board(case: Case) -> table.Table:
         hexes=here,
         actors=speakers | expedition.hirelings_of(exp, speakers),
         policy=TEXT,
+        on_failure=log_failure,
     )
 
 
@@ -124,11 +131,11 @@ def turn(case: Case) -> Turn:
     """What code does before the GM answers: the `done` commands, then, for free text,
     what the round owes the speakers."""
     at, speakers = board(case), _speakers(case)
-    calls: list[tools.Call] = []
-    for act in case.setup.done:
+    calls: list[actions.Call] = []
+    for act in _setup(case).done:
         at, made = rounds.take_turn(at, act.args["pc"], act)
         calls += made
-    if case.setup.offered == "all":
+    if _setup(case).offered == "all":
         at, made = rounds.begin_free(at, speakers)
         calls += made
     return Turn(at, tuple(calls), speakers)
@@ -149,7 +156,7 @@ def prompt(case: Case, persona: Persona) -> tuple[str, list[dict]]:
         list(case.transcript),
         cases.SELF_NICK,
         done=[c.line for c in code.calls if c.ok],
-        playing=case.setup.offered == "all",
+        playing=_setup(case).offered == "all",
     )
 
 
@@ -163,7 +170,7 @@ def answer(
 ) -> Answer:
     """The GM's turn as production plays it; the round's end is code's, not the model's."""
     code = turn(case)
-    free = case.setup.offered == "all"
+    free = _setup(case).offered == "all"
     specs = gm.specs_for(code.calls, free)
     replies: list[llm.Reply] = []
     ended: list[gm.Call] = []

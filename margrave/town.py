@@ -1,8 +1,9 @@
 """The town: lodging, healing, the market, the rumor board and the contract board."""
 
 import hashlib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, replace
+from typing import Any
 
 from margrave import hexmap, loot, rules, sites
 from margrave.characters import DEAD, Character, armor_class, build
@@ -80,11 +81,14 @@ def temple(character: Character) -> Character:
 def _price(srd: Srd, item: str) -> int:
     for section in srd.equipment.values():
         if item in section:
-            return section[item]["price_cp"]
+            price: int = section[item]["price_cp"]
+            return price
     raise TownError(f"nothing in town sells {item}")
 
 
-def _with_gear(srd: Srd, character: Character, gear: dict, money: int) -> Character:
+def _with_gear(
+    srd: Srd, character: Character, gear: dict[str, int], money: int
+) -> Character:
     ac = armor_class(srd, character.class_, character.level, character.abilities, gear)
     return replace(character, gear=gear, money=money, ac=ac)
 
@@ -129,7 +133,7 @@ def refund(character: Character, count: int) -> Character:
     return replace(character, money=character.money + HIRELING_CP * count)
 
 
-def _hexes_by_distance() -> list:
+def _hexes_by_distance() -> list[hexmap.Hex]:
     ring = [
         (q, r)
         for q in range(-RUMOR_RADIUS, RUMOR_RADIUS + 1)
@@ -139,11 +143,11 @@ def _hexes_by_distance() -> list:
     return sorted(ring, key=lambda h: (hexmap.distance(h), h))
 
 
-def _features(seed: int, wanted: Callable[[tuple], bool]) -> list:
+def _features(seed: int, wanted: Callable[[hexmap.Hex], bool]) -> list[hexmap.Hex]:
     return [h for h in _hexes_by_distance() if hexmap.feature(seed, *h) and wanted(h)]
 
 
-def rumors(seed: int, discovered, count: int = 3) -> list[str]:
+def rumors(seed: int, discovered: Container[hexmap.Hex], count: int = 3) -> list[str]:
     found = _features(seed, lambda h: h not in discovered)
     return [f"{hexmap.feature(seed, *h)} {hexmap.bearing(h)}" for h in found[:count]]
 
@@ -154,7 +158,7 @@ def contract_goal(site: str) -> str:
 
 @dataclass(frozen=True)
 class Contract:
-    hex: tuple
+    hex: hexmap.Hex
     site: str
     bearing: str
 
@@ -169,19 +173,27 @@ class Bounty:
     cp: int
 
 
-def board(seed: int, discovered: Mapping, taken: set, count: int = 3) -> list[Contract]:
+def board(
+    seed: int,
+    discovered: Mapping[hexmap.Hex, dict[str, Any]],
+    taken: set[hexmap.Hex],
+    count: int = 3,
+) -> list[Contract]:
     """The nearest sites not cleared and not the target of an open expedition."""
 
-    def open_(h: tuple) -> bool:
+    def open_(h: hexmap.Hex) -> bool:
         return h not in taken and not sites.cleared(discovered.get(h))
 
-    return [
-        Contract(h, sites.site(seed, *h).name, hexmap.bearing(h))
-        for h in _features(seed, open_)[:count]
-    ]
+    return [_contract(seed, h) for h in _features(seed, open_)[:count]]
 
 
-def bounty(srd: Srd, hex_: tuple) -> Bounty:
+def _contract(seed: int, h: hexmap.Hex) -> Contract:
+    site = sites.site(seed, *h)
+    assert site is not None  # `_features` yields only hexes with a feature
+    return Contract(h, site.name, hexmap.bearing(h))
+
+
+def bounty(srd: Srd, hex_: hexmap.Hex) -> Bounty:
     """What clearing the site at `hex_` pays: the SRD xp of the ring's CR ceiling and the
     mean of the ring's loot roll."""
     tier = hexmap.max_cr(hexmap.distance(hex_))
@@ -192,6 +204,6 @@ def bounty_text(paid: Bounty) -> str:
     return f"bounty {paid.xp} xp and {paid.cp} cp"
 
 
-def terms(srd: Srd, target: tuple, origin: tuple = hexmap.TOWN_HEX) -> str:
+def terms(srd: Srd, target: hexmap.Hex, origin: hexmap.Hex = hexmap.TOWN_HEX) -> str:
     """Where the contract's site lies from `origin` and what clearing it pays."""
     return f"{hexmap.bearing(target, origin)}, {bounty_text(bounty(srd, target))}"

@@ -1,6 +1,7 @@
 """Campaign journal entries: validated text and its display line."""
 
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from margrave.text import TextPolicy
@@ -19,7 +20,7 @@ def entry(
     author_handle: str = "",
     *,
     policy: TextPolicy,
-) -> dict:
+) -> dict[str, Any]:
     if not text.strip():
         raise JournalError("journal text is empty")
     if len(text) > MAX_CHARS:
@@ -34,6 +35,6 @@ def entry(
     return item
 
 
-def line(item: dict, ts: float, tz: ZoneInfo) -> str:
+def line(item: dict[str, Any], ts: float, tz: ZoneInfo) -> str:
     when = datetime.fromtimestamp(ts, tz).strftime("%m-%d %H:%M")
     return f"{when} {item['author']}: {item['text']}"

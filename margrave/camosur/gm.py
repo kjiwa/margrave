@@ -11,8 +11,9 @@ from typing import NamedTuple
 from camosur.brain import LOG, budget, guard, llm, outbox
 from camosur.brain.commands.registry import CommandError
 from camosur.brain.limits import screen_reason
-from camosur.brain.lines import HUMAN_KINDS, nick_of, nicks_in, sk_of
+from camosur.brain.lines import HUMAN_KINDS, nicks_in, sk_of
 from camosur.brain.store import LockBusy, Store
+from camosur.brain.transport import display_name as nick_of
 from camosur.brain.turn import reply as shared
 from camosur.brain.turn import signoff
 from camosur.brain.turn.marks import mark_answered
@@ -22,13 +23,15 @@ from camosur.brain.turn.session import Heard, Session
 from camosur.brain.turn.transcript import transcript_for
 from camosur.shared.events import SAY
 
-from margrave import expedition, hexmap, intent, rounds, table, tools, town
+from margrave import actions, expedition, hexmap, intent, rounds, table, town
+from margrave.actions import Call
 from margrave.camosur import (
     ACTIVITY,
     ROUTE,
-    camp_lines,
     context,
     guide,
+    log_failure,
+    paused_lines,
     post,
     speaking_route,
     typed,
@@ -38,7 +41,6 @@ from margrave.camosur.store import campaign_store
 from margrave.characters import ALIVE
 from margrave.expedition import Expedition
 from margrave.table import Table
-from margrave.tools import Call
 
 MAX_ROUNDS = 3
 
@@ -98,7 +100,7 @@ class Played(NamedTuple):
 
 
 def _call(board: Table, name: str, args: dict) -> tuple[Table, list[Call]]:
-    board, made = tools.call(board, name, args)
+    board, made = actions.call(board, name, args)
     return board, [made]
 
 
@@ -372,7 +374,7 @@ def turn(session: Session, heard: list[Heard], step: int = 0) -> int:
     gs = campaign_store(store)
     campaign = gs.campaign_at(session.pk)
     exp = active(store, campaign) if campaign else None
-    if exp is None or speaking_route(session.app.config) is None:
+    if campaign is None or exp is None or speaking_route(session.app.config) is None:
         LOG.info("west_marches turn result=idle")
         return step
     at = table.load(
@@ -383,6 +385,7 @@ def turn(session: Session, heard: list[Heard], step: int = 0) -> int:
         session.now,
         frozenset(h.who.handle for h in heard),
         policy=TEXT,
+        on_failure=log_failure,
     )
     offline = session.app.config.offline
     code = _resolve(at, heard, offline)
@@ -466,7 +469,7 @@ def _answer_by_gm(
     if result == "ok":
         step = post.say(session, session.target, list(code.refused), step)
         if played.stopped:
-            _camp(session)
+            _pause(session)
             result = "budget"
         else:
             facts = Facts(
@@ -510,10 +513,10 @@ def _close(session: Session, board: Table, handle: str, step: int) -> int:
     return post.say(session, session.target, [line], step)
 
 
-def _camp(session: Session) -> None:
+def _pause(session: Session) -> None:
     """The once-a-day line that the table is closed for want of budget."""
     if session.store.claim_signoff(session.today):
-        signoff.post_signoff(session, camp_lines(session.app.persona))
+        signoff.post_signoff(session, paused_lines(session.app.persona))
 
 
 def active(store: Store, campaign: str) -> Expedition | None:
@@ -531,7 +534,7 @@ def specs_for(calls: tuple[Call, ...], free: bool) -> list[llm.ToolSpec]:
     if not free:
         return []
     spent = CODE_ROLLED | {c.name for c in calls if c.name == "move"}
-    return [llm.ToolSpec(*s) for s in tools.SPECS if s.name not in spent]
+    return [llm.ToolSpec(*s) for s in actions.SPECS if s.name not in spent]
 
 
 def _ask(session: Session, specs: list[llm.ToolSpec]) -> Ask:
@@ -573,6 +576,7 @@ def open_scene(session: Session, exp: Expedition, step: int = 0) -> int:
         session.now,
         frozenset(exp.party),
         policy=TEXT,
+        on_failure=log_failure,
     )
     if session.app.config.offline:
         return _close(session, at, exp.leader, step)
@@ -598,7 +602,7 @@ def open_scene(session: Session, exp: Expedition, step: int = 0) -> int:
         LOG.info("west_marches opening result=busy")
         return _close(session, at, exp.leader, step)
     if reply is None:
-        _camp(session)
+        _pause(session)
         return step
     facts = Facts(
         known_numbers(system, messages, ()),
@@ -606,6 +610,7 @@ def open_scene(session: Session, exp: Expedition, step: int = 0) -> int:
         places=_places(at),
         epithets=_epithets(at),
     )
+    lines: list[outbox.Line]
     if reply.filtered:
         lines, outcome, reason = [], "filtered", shared.FILTER_REASON
     else:
@@ -681,6 +686,7 @@ def _story(
     facts: Facts,
     redraft: bool,
 ) -> tuple[list[outbox.Line], str]:
+    lines: list[outbox.Line]
     if played.filtered:
         lines, outcome, reason = [], "filtered", shared.FILTER_REASON
     elif played.text:

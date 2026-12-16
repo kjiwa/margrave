@@ -1,13 +1,18 @@
 """The SRD slice: 5.1 rules and 5.2.1 encounter budgets, loaded from JSON and validated against schemas and cross-references."""
 
 import json
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
+from typing import Any, NoReturn
 
 from margrave.dice import SIDES, DiceError, parse
 
+__all__ = ["SRD_DIR", "Srd", "SrdError"]
+
 SRD_DIR = Path(__file__).parent / "srd"
+"""The directory of the SRD slice shipped with the package."""
 ABILITIES = ("str", "dex", "con", "int", "wis", "cha")
 LEVELS = 5
 SPELL_CLASSES = ("Cleric", "Wizard")
@@ -28,15 +33,18 @@ DAMAGE_TYPES = (
 
 
 class SrdError(ValueError):
-    pass
+    """SRD data is missing, malformed or does not answer a lookup."""
 
 
-def _fail(at, problem):
+_Check = Callable[[str, Any], None]
+
+
+def _fail(at: str, problem: str) -> NoReturn:
     raise SrdError(f"{at}: {problem}")
 
 
-def _is(kind, label):
-    def check(at, value):
+def _is(kind: type, label: str) -> _Check:
+    def check(at: str, value: Any) -> None:
         if not isinstance(value, kind) or isinstance(value, bool) and kind is not bool:
             _fail(at, f"expected {label}")
 
@@ -47,8 +55,8 @@ _text = _is(str, "text")
 _flag = _is(bool, "true or false")
 
 
-def _int(low, high):
-    def check(at, value):
+def _int(low: int, high: int) -> _Check:
+    def check(at: str, value: Any) -> None:
         _is(int, "an integer")(at, value)
         if not low <= value <= high:
             _fail(at, f"expected {low} to {high}")
@@ -56,15 +64,23 @@ def _int(low, high):
     return check
 
 
-def _one_of(*options):
-    def check(at, value):
+def _one_of(*options: object) -> _Check:
+    def check(at: str, value: Any) -> None:
         if value not in options:
             _fail(at, f"expected one of {', '.join(map(str, options))}")
 
     return check
 
 
-def _dice(at, value):
+def _or_none(check: _Check) -> _Check:
+    def run(at: str, value: Any) -> None:
+        if value is not None:
+            check(at, value)
+
+    return run
+
+
+def _dice(at: str, value: Any) -> None:
     _text(at, value)
     try:
         parse(value)
@@ -72,8 +88,8 @@ def _dice(at, value):
         _fail(at, str(error))
 
 
-def _list_of(check, size=None):
-    def run(at, value):
+def _list_of(check: _Check, size: int | None = None) -> _Check:
+    def run(at: str, value: Any) -> None:
         _is(list, "a list")(at, value)
         if size is not None and len(value) != size:
             _fail(at, f"expected {size} items")
@@ -83,8 +99,8 @@ def _list_of(check, size=None):
     return run
 
 
-def _table_of(check, keys=None):
-    def run(at, value):
+def _table_of(check: _Check, keys: Collection[str] | None = None) -> _Check:
+    def run(at: str, value: Any) -> None:
         _is(dict, "an object")(at, value)
         for key, item in value.items():
             if keys is not None:
@@ -94,10 +110,12 @@ def _table_of(check, keys=None):
     return run
 
 
-def _object(required, optional=None):
+def _object(
+    required: Mapping[str, _Check], optional: Mapping[str, _Check] | None = None
+) -> _Check:
     optional = optional or {}
 
-    def run(at, value):
+    def run(at: str, value: Any) -> None:
         _is(dict, "an object")(at, value)
         for key in value:
             if key not in required and key not in optional:
@@ -198,8 +216,8 @@ _ARMOR = _object(
         "price_cp": _cp,
         "ac": _int(10, 20),
         "dex": _flag,
-        "dex_cap": lambda at, value: value is None or _int(0, 5)(at, value),
-        "strength": lambda at, value: value is None or _int(1, 20)(at, value),
+        "dex_cap": _or_none(_int(0, 5)),
+        "strength": _or_none(_int(1, 20)),
         "stealth_disadvantage": _flag,
     }
 )
@@ -211,7 +229,7 @@ _SHIELD = _object(
 _GEAR = _table_of(_object({"price_cp": _cp}, {"heal": _dice}))
 
 
-def _armor_or_shield(at, value):
+def _armor_or_shield(at: str, value: Any) -> None:
     _is(dict, "an object")(at, value)
     (_SHIELD if value.get("category") == "shield" else _ARMOR)(at, value)
 
@@ -321,7 +339,7 @@ _SCHEMAS = {
 }
 
 
-def _read(directory, name):
+def _read(directory: str | Path, name: str) -> Any:
     path = Path(directory) / f"{name}.json"
     try:
         data = json.loads(path.read_text(encoding="ascii"))
@@ -333,7 +351,7 @@ def _read(directory, name):
     return data
 
 
-def _check_hp(data):
+def _check_hp(data: dict[str, Any]) -> None:
     for name, monster in data["monsters"].items():
         dice = parse(monster["hp_dice"])
         average = (dice.count * (dice.sides + 1) + 2 * dice.bonus) // 2
@@ -344,7 +362,7 @@ def _check_hp(data):
             )
 
 
-def _check_monster_refs(data):
+def _check_monster_refs(data: dict[str, Any]) -> None:
     for name, monster in data["monsters"].items():
         attacks = {attack["name"] for attack in monster["attacks"]}
         for index, used in enumerate(monster.get("multiattack", [])):
@@ -355,7 +373,7 @@ def _check_monster_refs(data):
                 )
 
 
-def _check_weapons(data):
+def _check_weapons(data: dict[str, Any]) -> None:
     weapons = data["equipment"]["weapons"]
     for name, weapon in weapons.items():
         has = "versatile" in weapon["properties"]
@@ -372,7 +390,7 @@ def _check_weapons(data):
                 )
 
 
-def _check_class_gear(data):
+def _check_class_gear(data: dict[str, Any]) -> None:
     equipment = data["equipment"]
     known = set(equipment["weapons"]) | set(equipment["armor"]) | set(equipment["gear"])
     categories = {"simple", "martial"}
@@ -390,7 +408,7 @@ def _check_class_gear(data):
                 )
 
 
-def _check_class_spells(data):
+def _check_class_spells(data: dict[str, Any]) -> None:
     spells = data["spells"]
     for name, class_ in data["classes"].items():
         caster = class_.get("spellcasting")
@@ -398,7 +416,9 @@ def _check_class_spells(data):
             _check_spell_lists(spells, name, caster)
 
 
-def _check_spell_lists(spells, class_name, caster):
+def _check_spell_lists(
+    spells: dict[str, Any], class_name: str, caster: dict[str, Any]
+) -> None:
     at = f"classes.json.{class_name}.spellcasting"
     for level, known in enumerate(caster["spells"], 1):
         for index, spell in enumerate(known):
@@ -419,16 +439,21 @@ def _check_spell_lists(spells, class_name, caster):
 
 @dataclass(frozen=True)
 class Srd:
-    classes: dict
-    races: dict
-    equipment: dict
-    spells: dict
-    monsters: dict
-    xp: dict
-    encounters: dict
+    """The SRD tables the rules read, one attribute per JSON file."""
+
+    classes: dict[str, Any]
+    races: dict[str, Any]
+    equipment: dict[str, Any]
+    spells: dict[str, Any]
+    monsters: dict[str, Any]
+    xp: dict[str, Any]
+    encounters: dict[str, Any]
 
     @classmethod
     def load(cls, directory: str | Path) -> "Srd":
+        """The tables in `directory`, validated against their schemas and each other.
+        Raises `SrdError` naming the file and field at fault.
+        """
         data = {name: _read(directory, name) for name in _SCHEMAS}
         _check_hp(data)
         _check_monster_refs(data)
@@ -441,5 +466,6 @@ class Srd:
         """The xp of the monsters of challenge rating `cr`."""
         for monster in self.monsters.values():
             if Fraction(monster["cr"]) == cr:
-                return monster["xp"]
+                xp: int = monster["xp"]
+                return xp
         raise SrdError(f"no monster has CR {cr}")

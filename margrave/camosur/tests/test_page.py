@@ -8,7 +8,7 @@ import pytest
 from camosur.brain.testing import CONFIG
 from camosur.brain.web import assets as web
 
-from margrave import campaigns, hexmap, tools, town
+from margrave import actions, campaigns, hexmap, town
 from margrave.camosur import assets, emblems, maps, mapsvg, page
 from margrave.camosur.store import campaign_store
 from margrave.camosur.tests.support import discover_hex, hire
@@ -74,8 +74,8 @@ def _world(store, handles=HANDLES, seed=SEED, note=NOTE, combat=True):
     campaigns.save_expedition(gs, CAMP, done, {})
     if combat:
         target = town.board(seed, {}, set())[0].hex
-        foes = (tools.spawn("Goblin", 1), tools.spawn("Wolf", 1))
-        log = ("Mira Vale hits goblin-1", f"{tools.NOTED} 1,0", "goblin-1 hp 0/7")
+        foes = (actions.spawn("Goblin", 1), actions.spawn("Wolf", 1))
+        log = ("Mira Vale hits goblin-1", f"{actions.NOTED} 1,0", "goblin-1 hp 0/7")
         live = _expedition(handles, foes=foes, log=log, target=target)
         campaigns.save_expedition(gs, CAMP, live, {})
     return store
@@ -217,7 +217,7 @@ def test_no_characters_says_so(idle):
 
 def test_hex_notes_never_enter_the_results(store):
     shown = _snapshot(_world(store))
-    assert not any(line.startswith(tools.NOTED) for line in shown.results)
+    assert not any(line.startswith(actions.NOTED) for line in shown.results)
     assert shown.results[0] == "goblin-1 hp 0/7"
 
 
@@ -278,7 +278,7 @@ def test_results_in_town_are_those_of_the_last_expedition_home(store):
         ended=1_800_090_000.0,
         log=("goblin-1 hp 0/7",),
     )
-    campaigns.save_expedition(campaign_store(store), CAMP, home, {})
+    campaign_store(store).put_expedition(CAMP, home)
     shown = _snapshot(store)
     assert shown.results == ("goblin-1 hp 0/7",)
     assert "From expedition 1." in page.render_page(shown)

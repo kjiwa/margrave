@@ -40,6 +40,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: pip install .
+      - run: mypy margrave --exclude '(^|/)(tests|camosur)/'
       - run: pytest margrave/tests
 
   camosur:
@@ -53,5 +54,6 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: pip install -e '.[camosur]' 'camosur[all]'
+      - run: mypy margrave
       - run: pytest
       - run: sh scripts/ci-wheel.sh

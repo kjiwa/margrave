@@ -7,7 +7,7 @@ from camosur.brain import context, guard, llm
 from camosur.brain.config import Route
 from camosur.brain.testing import ALICE, FRIDAY_8PM
 
-from margrave import rounds, table, tools
+from margrave import actions, rounds, table
 from margrave.camosur import gm
 from margrave.camosur.commands import TEXT
 from margrave.camosur.store import campaign_store
@@ -22,7 +22,7 @@ from margrave.camosur.tests.support import (
 from margrave.camosur.tests.test_turn import PARTY, told, turn
 from margrave.characters import build
 from margrave.tests.support import CAMPAIGN, SRD, ScriptedRng
-from margrave.tests.test_tools import make
+from margrave.tests.test_actions import make
 
 pytestmark = pytest.mark.usefixtures("west_marches_app")
 
@@ -48,7 +48,7 @@ def play(bedrock, board=None, ask=None):
 
     def default_ask(system, messages):
         seen.append(messages)
-        return llm.converse(ROUTE, system, messages, 0.8, tools.SPECS)
+        return llm.converse(ROUTE, system, messages, 0.8, actions.SPECS)
 
     played = gm.play(board or make(), "sys", START, ask or default_ask)
     return played, seen
@@ -78,7 +78,9 @@ def test_tool_results_reach_the_next_call_and_change_the_table():
     ]
     assert played.table.expedition.log == (public,)
     first, second = bedrock.requests
-    assert first["toolConfig"]["tools"] == [llm._converse_tool(t) for t in tools.SPECS]
+    assert first["toolConfig"]["tools"] == [
+        llm._converse_tool(t) for t in actions.SPECS
+    ]
     assert second["messages"][1]["role"] == "assistant"
     assert second["messages"][1]["content"][0]["toolUse"]["name"] == "roll"
     (result,) = second["messages"][2]["content"]
@@ -95,12 +97,12 @@ def test_a_refusal_after_calls_that_worked_does_not_make_the_result_an_error():
     llm.use(bedrock)
 
     def run(board, name, args):
-        board, rolled = tools.call(board, "roll", {"dice": "1d20"})
-        board, refused = tools.call(board, name, args)
+        board, rolled = actions.call(board, "roll", {"dice": "1d20"})
+        board, refused = actions.call(board, name, args)
         return board, [rolled, refused]
 
     def ask(system, messages):
-        return llm.converse(ROUTE, system, messages, 0.8, tools.SPECS)
+        return llm.converse(ROUTE, system, messages, 0.8, actions.SPECS)
 
     board = replace(make(), rng=Random(1))
 
@@ -148,7 +150,7 @@ def test_no_budget_for_the_first_call_changes_nothing():
 
 def test_no_budget_midway_keeps_what_the_tools_did():
     llm.use(ScriptedBedrock(calls(("roll", {"dice": "1d4"}))))
-    answers = iter([llm.converse(ROUTE, "s", START, 0.8, tools.SPECS), None])
+    answers = iter([llm.converse(ROUTE, "s", START, 0.8, actions.SPECS), None])
     played = gm.play(make(ScriptedRng(3)), "sys", START, lambda s, m: next(answers))
 
     assert played.stopped and played.asked == 1

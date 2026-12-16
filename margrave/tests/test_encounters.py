@@ -3,10 +3,10 @@ from fractions import Fraction
 
 import pytest
 
-from margrave import encounters, hexmap, rules, tools
+from margrave import actions, encounters, hexmap, rules
 from margrave.characters import build
 from margrave.tests.support import SRD, ScriptedRng
-from margrave.tests.test_tools import ANY_DIE, at_site, explore, make, pc
+from margrave.tests.test_actions import ANY_DIE, at_site, explore, make, pc
 
 MODERATE = (50, 100, 150, 250, 500)
 SOLO_LEVEL_ONE = {
@@ -107,7 +107,7 @@ def test_a_revisit_recounts_from_the_party_at_hand():
 
 def test_an_encounter_draws_for_the_living_and_stores_no_guardian():
     t = make(Seeded(6), here=(1, 0))
-    after, _, ok = tools.run(t, "encounter", {})[:3]
+    after, _, ok = actions._run(t, "encounter", {})[:3]
     assert ok and after.hexes == {}
 
 
@@ -142,7 +142,7 @@ def test_the_ledger_shows_the_save_and_both_damages():
     tough = {"ada": pc(hp=40, hp_max=40)}
     t = make(ScriptedRng(15, 4, 2, 3, 5, sides=ANY_DIE), pcs=tough, foes=(SPIDER,))
     args = {"foe": "giant-spider-1", "attack": "Bite", "pc": "ada"}
-    after, line, ok = tools.run(t, "foe_attack", args)[:3]
+    after, line, ok = actions._run(t, "foe_attack", args)[:3]
     assert (
         ok and ", 7 piercing; ada con save: d20 2+4=6 vs DC 11: fail, 8 poison;" in line
     )

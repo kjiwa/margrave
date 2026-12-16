@@ -8,7 +8,7 @@ from camosur.brain.commands.parse import text
 from camosur.brain.commands.registry import PLAYER, CommandError, Context, Traits
 
 from margrave import hexmap, rounds, table
-from margrave.camosur import gm, guide, typed
+from margrave.camosur import gm, guide, log_failure, typed
 from margrave.camosur.commands import DND_REGISTRY, PLAY, TEXT, town
 from margrave.camosur.commands.play import (
     bot_nick,
@@ -43,6 +43,7 @@ def _board(ctx: Context, campaign: str) -> table.Table:
         ctx.clock.timestamp(),
         frozenset((ctx.sender,)),
         policy=TEXT,
+        on_failure=log_failure,
     )
 
 
@@ -71,7 +72,8 @@ def _handler(build: Builder, in_town: InTown | None) -> Callable[..., list[str]]
             return in_town(ctx)
         return _play(ctx, build, " ".join(w for w in words if w))
 
-    run.build = build
+    # A function attribute, which mypy does not model; `typed.parse` reads it.
+    run.build = build  # type: ignore[attr-defined]
     return run
 
 

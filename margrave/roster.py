@@ -7,7 +7,7 @@ expedition changed under it, and wrote nothing.
 from dataclasses import replace
 from typing import NamedTuple
 
-from margrave import campaigns, expedition, rules, sites, table, town
+from margrave import campaigns, expedition, hexmap, rules, sites, table, town
 from margrave.characters import DEAD, Character
 from margrave.expedition import ACTIVE, DONE, Expedition
 from margrave.repository import Repository
@@ -35,7 +35,7 @@ def propose(
     handle: str,
     leader: Character,
     goal: str,
-    target: tuple | None = None,
+    target: hexmap.Hex | None = None,
 ) -> Expedition:
     """Writes the expedition `leader`, the handle's character, proposes."""
     require_alive(leader)
@@ -120,9 +120,10 @@ def _require_uncleared_target(
     """Another expedition can clear a contract's site while it waits to start."""
     if exp.target is None or not sites.cleared(repo.hexes(campaign).get(exp.target)):
         return
-    name = sites.site(repo.campaign(campaign)["seed"], *exp.target).name
+    site = sites.site(repo.campaign(campaign)["seed"], *exp.target)
+    assert site is not None  # only a site can be cleared
     raise RosterError(
-        f'the {name} is already cleared; "{policy.command("expedition", "leave")}", '
+        f'the {site.name} is already cleared; "{policy.command("expedition", "leave")}", '
         f'then "{policy.command("board")}"'
     )
 
@@ -218,8 +219,8 @@ def upkeep(
         if closed:
             exp = pause(repo, campaign, exp)
         if expedition.timed_out(exp, now, limit):
-            table.bring_home(repo, campaign, exp, now, author=author, policy=policy)
-            timed_out.append(exp)
+            if table.bring_home(repo, campaign, exp, now, author=author, policy=policy):
+                timed_out.append(exp)
     return timed_out
 
 
@@ -231,7 +232,8 @@ def abandon(
     ended = []
     for exp in repo.expeditions(campaign).values():
         if exp.status != DONE and exp.party == (handle,):
-            if exp.status == ACTIVE:
-                table.bring_home(repo, campaign, exp, now, policy=policy)
-            ended.append(exp)
+            if exp.status != ACTIVE or table.bring_home(
+                repo, campaign, exp, now, policy=policy
+            ):
+                ended.append(exp)
     return ended
