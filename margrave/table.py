@@ -1,5 +1,6 @@
 """The table a GM turn plays on: the active expedition, its party, the hexes and the dice."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cache
 from random import Random
@@ -12,6 +13,10 @@ from margrave.srd import SRD_DIR, Srd
 from margrave.text import TextPolicy
 
 
+def _unreported(action: str, error: Exception) -> None:
+    pass
+
+
 @cache
 def srd() -> Srd:
     return Srd.load(SRD_DIR)
@@ -22,7 +27,7 @@ class Table:
     """One GM turn's state. `pcs` holds the players and then the hirelings, `actors`
     the handles whose lines are being answered and their hirelings, `touched` the hexes
     to write back, `ending` set when the party should go home, `policy` the host's rules
-    for a player's words. `acted` tallies what each actor and foe has spent this turn and
+    for a player's words, `on_failure` told of an action that raised. `acted` tallies what each actor and foe has spent this turn and
     `hirelings_turn` is set while the round's end plays them; neither is stored."""
 
     campaign: str
@@ -40,6 +45,7 @@ class Table:
     death_saved: frozenset[str] = frozenset()
     acted: dict[tuple[str, str], int] = field(default_factory=dict)
     hirelings_turn: bool = False
+    on_failure: Callable[[str, Exception], None] = _unreported
 
 
 def load(
@@ -51,6 +57,7 @@ def load(
     actors: frozenset[str],
     *,
     policy: TextPolicy,
+    on_failure: Callable[[str, Exception], None] = _unreported,
 ) -> Table:
     return Table(
         campaign=campaign,
@@ -62,6 +69,7 @@ def load(
         hexes=repo.hexes(campaign),
         actors=actors | expedition.hirelings_of(exp, actors),
         policy=policy,
+        on_failure=on_failure,
     )
 
 

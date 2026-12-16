@@ -14,10 +14,10 @@ from dataclasses import replace
 from random import Random
 from typing import NamedTuple
 
-from margrave import rules, tools
+from margrave import actions, rules
+from margrave.actions import BONUSED, TURN, Call
 from margrave.characters import ALIVE, DYING, STABLE, Character
 from margrave.table import Table, srd
-from margrave.tools import BONUSED, TURN, Call
 
 
 class Act(NamedTuple):
@@ -56,7 +56,7 @@ def death_saves(board: Table) -> Played:
         pc = board.pcs.get(handle)
         if pc is None or pc.status != DYING or handle in board.death_saved:
             continue
-        board, made = tools.call(board, "death_save", {"pc": handle})
+        board, made = actions.call(board, "death_save", {"pc": handle})
         calls.append(made)
     return board, calls
 
@@ -138,7 +138,7 @@ def begin_free(board: Table, speakers: frozenset[str]) -> Played:
 def _chosen(name: str, args: dict) -> bool:
     """Whether the call is something its character does of its own accord."""
     if name == "check":
-        return not tools.is_save(args)
+        return not actions.is_save(args)
     return name not in (MOVE, *INFLICTED)
 
 
@@ -146,7 +146,7 @@ def free_call(board: Table, name: str, args: dict, speakers: frozenset[str]) -> 
     """One of the GM's calls, last in the list. The first a living speaker's character
     chooses opens their turn: a second turn closes the round first, and their dying
     hirelings save. While foes stand the turn is spent as soon as the call works."""
-    handle = tools.handle_of(board, args)
+    handle = actions.handle_of(board, args)
     opens = (
         handle in speakers
         and board.pcs[handle].status == ALIVE
@@ -157,7 +157,7 @@ def free_call(board: Table, name: str, args: dict, speakers: frozenset[str]) -> 
     if opens:
         board, calls = _open_turn(board, handle, name, args)
     fighting = bool(board.expedition.foes)
-    board, made = tools.call(board, name, args)
+    board, made = actions.call(board, name, args)
     if opens and fighting and made.ok:
         board = _marked(board, (f"{TURN}{handle}",))
         board = replace(board, acted={**board.acted, (handle, DID): 1})
@@ -166,7 +166,7 @@ def free_call(board: Table, name: str, args: dict, speakers: frozenset[str]) -> 
 
 def _open_turn(board: Table, handle: str, name: str, args: dict) -> Played:
     new_round = bool(board.expedition.foes) and handle in had_turn(board)
-    if not tools.call(_probe(board, handle, new_round), name, args)[1].ok:
+    if not actions.call(_probe(board, handle, new_round), name, args)[1].ok:
         return board, []
     calls: list[Call] = []
     if new_round:
@@ -201,7 +201,7 @@ def pass_by(board: Table, speakers: frozenset[str]) -> Played:
 def _bonus_spent(board: Table, handle: str) -> Table:
     if f"{BONUSED}{handle}" not in board.expedition.spent:
         return board
-    return replace(board, acted={**board.acted, (handle, tools.BONUS): 1})
+    return replace(board, acted={**board.acted, (handle, actions.BONUS): 1})
 
 
 def _probe(board: Table, handle: str, new_round: bool) -> Table:
@@ -234,13 +234,13 @@ def _marked(board: Table, marks: tuple[str, ...]) -> Table:
 
 
 def _unmarked(board: Table) -> Table:
-    spent = tools.unmarked(board.expedition.spent)
+    spent = actions.unmarked(board.expedition.spent)
     return replace(board, expedition=replace(board.expedition, spent=spent))
 
 
 def _used(board: Table, handle: str) -> tuple[str, ...]:
     """The round's marks for what the character has spent."""
-    used = ((TURN, tools.ACTION), (BONUSED, tools.BONUS))
+    used = ((TURN, actions.ACTION), (BONUSED, actions.BONUS))
     return tuple(f"{m}{handle}" for m, kind in used if board.acted.get((handle, kind)))
 
 
@@ -282,14 +282,14 @@ def _heal(board: Table, key: str, character: Character) -> Played:
     for name in character.spells if fallen else ():
         spell = srd().spells[name]
         if "heal" not in spell or spell["casting_time"] not in (
-            tools.CAST_ACTION,
-            tools.CAST_BONUS,
+            actions.CAST_ACTION,
+            actions.CAST_BONUS,
         ):
             continue
         slots = enumerate(character.slots, 1)
         slot = next((n for n, left in slots if left and n >= spell["level"]), None)
         args = {"pc": key, "spell": name, "target": fallen[0], "slot": slot}
-        after, made = tools.call(board, "cast", args)
+        after, made = actions.call(board, "cast", args)
         if made.ok:
             return after, [made]
     return board, []
@@ -304,7 +304,7 @@ def _foes_attack(board: Table) -> Played:
             if not targets:
                 return board, calls
             args = {"foe": foe["id"], "attack": attack, "pc": board.rng.choice(targets)}
-            board, made = tools.call(board, "foe_attack", args)
+            board, made = actions.call(board, "foe_attack", args)
             calls.append(made)
     return board, calls
 
@@ -333,7 +333,7 @@ def _attack(board: Table, key: str, weapon: str, aimed: str | None) -> Played:
             "foe": aimed if aimed in standing else standing[0],
             "sneak": _sneaks(board, key, character, weapon),
         }
-        board, made = tools.call(board, "attack", args)
+        board, made = actions.call(board, "attack", args)
         calls.append(made)
         if not made.ok:
             break
@@ -342,14 +342,14 @@ def _attack(board: Table, key: str, weapon: str, aimed: str | None) -> Played:
 
 def _rest(board: Table, handle: str, act: Act) -> Played:
     """The player's short or long rest, and their hirelings' with it."""
-    board, made = tools.call(board, act.tool, act.args)
+    board, made = actions.call(board, act.tool, act.args)
     calls = [made]
     if not made.ok:
         return board, calls
     for key, character in board.pcs.items():
         if character.hirer != handle or character.status not in RESTERS[act.tool]:
             continue
-        board, made = tools.call(board, act.tool, _hireling_rest(act, key, character))
+        board, made = actions.call(board, act.tool, _hireling_rest(act, key, character))
         calls.append(made)
     return board, calls
 
@@ -365,5 +365,5 @@ def _perform(board: Table, handle: str, act: Act) -> Played:
         return _attack(board, handle, act.args["weapon"], act.args["foe"])
     if act.tool in RESTERS:
         return _rest(board, handle, act)
-    board, made = tools.call(board, act.tool, act.args)
+    board, made = actions.call(board, act.tool, act.args)
     return board, [made]

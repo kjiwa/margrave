@@ -9,7 +9,7 @@ from camosur.brain.app import App, ignore
 from camosur.brain.config import Config
 from camosur.brain.store import Store
 
-from margrave import expedition, hexmap, sites, table, tools, town
+from margrave import actions, expedition, hexmap, sites, table, town
 from margrave.camosur import gm, mapsvg, page
 from margrave.camosur.store import CampaignStore, campaign_store
 from margrave.characters import ALIVE, Character
@@ -134,7 +134,7 @@ def _results(exp: Expedition | None) -> tuple:
     """The newest results of the expedition under way, else of the last one home."""
     if exp is None:
         return ()
-    lines = [line for line in exp.log if not line.startswith(tools.NOTED)]
+    lines = [line for line in exp.log if not line.startswith(actions.NOTED)]
     return tuple(reversed(lines[-RESULTS_SHOWN:]))
 
 

@@ -6,7 +6,7 @@ import camosur.brain.commands  # noqa: F401 - populates command registry
 import pytest
 from camosur.brain.commands import run
 
-from margrave import campaigns, expedition, hexmap, sites, tools
+from margrave import actions, campaigns, expedition, hexmap, sites
 from margrave.camosur import guide
 from margrave.camosur.commands import TEXT, run_dnd
 from margrave.camosur.store import campaign_store
@@ -356,7 +356,7 @@ def _afield(store, clock, hex_=(0, 0), target=None, foes=(), done=False, stages=
 
 
 def _goblins(count):
-    return [tools.spawn("Goblin", n) for n in range(1, count + 1)]
+    return [actions.spawn("Goblin", n) for n in range(1, count + 1)]
 
 
 AFIELD = {
@@ -520,7 +520,7 @@ def test_a_proposed_contract_has_no_target_line_until_it_starts(store):
 
 def test_the_longest_afield_lines_fit_one_irc_line():
     ids = sorted(
-        (tools.spawn(name, 4)["id"] for name in SRD.monsters), key=len, reverse=True
+        (actions.spawn(name, 4)["id"] for name in SRD.monsters), key=len, reverse=True
     )
     foes = "Next: " + " | ".join(f"!dnd attack {i}" for i in ids[:4])
     site = max(

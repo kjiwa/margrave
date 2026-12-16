@@ -11,7 +11,7 @@ from camosur.brain.commands.registry import PLAYER
 from camosur.brain.llm import OFFLINE
 from camosur.brain.testing import CONFIG, LOCAL
 
-from margrave import campaigns, expedition, hexmap, rounds, sites, table, tools, town
+from margrave import actions, campaigns, expedition, hexmap, rounds, sites, table, town
 from margrave.camosur import guide, typed
 from margrave.camosur.commands import DND_REGISTRY, TEXT, run_dnd
 from margrave.camosur.store import campaign_store
@@ -33,7 +33,7 @@ def play(store, handle, text, *rolls, rng=None):
 
 
 def goblins(count):
-    return tuple(tools.spawn("Goblin", n) for n in range(1, count + 1))
+    return tuple(actions.spawn("Goblin", n) for n in range(1, count + 1))
 
 
 def afield(
@@ -116,11 +116,11 @@ def test_foes_act_once_every_living_player_has_had_a_turn(store, clock):
 def kill(board):
     foe = board.expedition.foes[0]["id"]
     args = {"pc": "ada", "weapon": "Longsword", "foe": foe}
-    return tools.call(replace(board, rng=ScriptedRng(HIT, 8)), "attack", args)
+    return actions.call(replace(board, rng=ScriptedRng(HIT, 8)), "attack", args)
 
 
 def flee(board):
-    return tools.call(board, "move", {"direction": "e"})
+    return actions.call(board, "move", {"direction": "e"})
 
 
 @pytest.mark.parametrize("begin", ["encounter", "guardians"])
@@ -132,7 +132,7 @@ def test_a_new_fight_starts_with_no_turn_marks(store, clock, end, begin):
         clock,
         hex_=SITE_HEX,
         stage=1,
-        foes=(tools.spawn("Goblin", 1),),
+        foes=(actions.spawn("Goblin", 1),),
         spent=marks,
     )
     board = table.load(
@@ -149,7 +149,7 @@ def test_a_new_fight_starts_with_no_turn_marks(store, clock, end, begin):
     board = replace(board, rng=Random(1), acted={})
 
     if begin == "encounter":
-        board, began = tools.call(board, "encounter", {})
+        board, began = actions.call(board, "encounter", {})
     else:
         item = hexmap.hex_item(7, *SITE_HEX, "2026-11-20", exp.id)
         board = replace(
@@ -157,7 +157,7 @@ def test_a_new_fight_starts_with_no_turn_marks(store, clock, end, begin):
             expedition=replace(board.expedition, hex=SITE_HEX),
             hexes={**board.hexes, SITE_HEX: {**item, "stage": 1}},
         )
-        board, began = tools.call(board, "explore", {"pc": "ada"})
+        board, began = actions.call(board, "explore", {"pc": "ada"})
 
     assert began.ok and board.expedition.foes
     assert not set(marks) & set(board.expedition.spent)
@@ -183,7 +183,7 @@ def test_a_refused_command_changes_no_game_state(
         foes=goblins(1) if fighting else (),
         spent=(
             *((f"{rounds.TURN}ada",) if had_turn else ()),
-            *(() if fighting else (f"{tools.REST}ada",)),
+            *(() if fighting else (f"{actions.REST}ada",)),
         ),
     )
     down = {"hp": 0, "status": "dying"} if hireling == "dying" else {}

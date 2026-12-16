@@ -4,7 +4,7 @@ from fractions import Fraction
 
 import pytest
 
-from margrave import encounters, expedition, hexmap, sites, table, tools
+from margrave import actions, encounters, expedition, hexmap, sites, table
 from margrave.characters import build, modifier, uses_max
 from margrave.tests.support import SRD, TEXT, ScriptedRng
 
@@ -41,7 +41,7 @@ def make(rng=None, pcs=None, actors=("ada",), foes=(), here=(0, 0), **changes):
 
 
 def run(t, name, **args):
-    return tools.run(t, name, args)[:3]
+    return actions._run(t, name, args)[:3]
 
 
 def with_foes(t, *foes):
@@ -49,10 +49,10 @@ def with_foes(t, *foes):
 
 
 def test_every_spec_is_json_and_has_an_executor():
-    names = [spec.name for spec in tools.SPECS]
+    names = [spec.name for spec in actions.SPECS]
     assert len(names) == len(set(names)) == 16
-    assert set(names) == set(tools.EXECUTORS)
-    for spec in tools.SPECS:
+    assert set(names) == set(actions.EXECUTORS)
+    for spec in actions.SPECS:
         assert spec.description
         assert json.loads(json.dumps(spec.schema)) == spec.schema
         assert spec.schema["type"] == "object"
@@ -60,7 +60,7 @@ def test_every_spec_is_json_and_has_an_executor():
 
 
 def test_a_result_is_logged_on_the_expedition():
-    t, line, ok, public = tools.run(
+    t, line, ok, public = actions._run(
         make(ScriptedRng(4, 3)), "roll", {"dice": "2d6+1", "reason": "trap"}
     )
     assert ok
@@ -74,9 +74,9 @@ def test_a_long_or_non_ascii_result_is_cut_to_ascii_and_the_result_cap():
         make(ScriptedRng(*[12] * 100)),
         "roll",
         dice="100d12",
-        reason="x" * tools.MAX_RESULT,
+        reason="x" * actions.MAX_RESULT,
     )
-    assert ok and len(line) == tools.MAX_RESULT and line.endswith("...")
+    assert ok and len(line) == actions.MAX_RESULT and line.endswith("...")
     _, line, ok = run(make(ScriptedRng(4)), "roll", dice="\uff11d4")
     assert ok and line.isascii() and line.startswith("roll ?d4")
 
@@ -95,7 +95,7 @@ def test_a_missing_or_wrong_argument_or_tool_is_an_error_not_a_crash():
     assert not run(t, "check", pc="ada", test="Stealth", dc="hard")[2]
     assert not run(t, "check", pc="ada", test="Stealth", dc=99)[2]
     assert not run(t, "nope")[2]
-    assert not tools.run(t, "roll", "1d20")[2]
+    assert not actions._run(t, "roll", "1d20")[2]
 
 
 def test_check_rolls_the_speakers_skill_against_the_dc():
@@ -127,7 +127,7 @@ def test_a_player_cannot_act_for_another():
         ("cast", {"pc": "ada", "spell": "Fire Bolt", "foes": ["kobold-1"]}),
         ("death_save", {"pc": "ada"}),
     ):
-        after, line, ok, _ = tools.run(t, name, args)
+        after, line, ok, _ = actions._run(t, name, args)
         assert not ok, name
         assert "not the speaker's" in line
         assert after is t
@@ -150,9 +150,9 @@ def test_a_dying_characters_line_carries_the_death_save_tally():
 
 
 def test_a_roster_groups_foes_alike_in_name_hit_points_and_armor_class():
-    hurt = {**tools.spawn("Kobold", 2), "hp": 1}
-    foes = (tools.spawn("Kobold", 1), hurt, tools.spawn("Kobold", 3), GOBLIN)
-    assert tools._roster(foes) == (
+    hurt = {**actions.spawn("Kobold", 2), "hp": 1}
+    foes = (actions.spawn("Kobold", 1), hurt, actions.spawn("Kobold", 3), GOBLIN)
+    assert actions._roster(foes) == (
         "kobold-1, kobold-3 hp 5/5 AC 12; kobold-2 hp 1/5 AC 12; goblin-1 hp 30/30 AC 15"
     )
 
@@ -271,7 +271,7 @@ def test_a_save_spell_rolls_a_save_per_foe_and_halves_on_success():
         "goblin-1": 21,
     }
     assert after.pcs["ada"].slots == [1]
-    assert len(line) <= tools.MAX_RESULT
+    assert len(line) <= actions.MAX_RESULT
 
 
 def test_a_cast_without_the_foes_it_needs_or_a_known_spell_is_an_error():
@@ -291,22 +291,22 @@ def test_a_healing_spell_heals_the_named_player():
 
 
 def test_a_potion_heals_and_is_used_up():
-    hurt = pc(hp=1, gear={**pc().gear, tools.POTION: 1})
+    hurt = pc(hp=1, gear={**pc().gear, actions.POTION: 1})
     t = make(ScriptedRng(2, 2), pcs={"ada": hurt})
     after, line, ok = run(t, "use", pc="ada", what="potion of healing")
     assert ok and after.pcs["ada"].hp == 7
-    assert tools.POTION not in after.pcs["ada"].gear
-    assert not run(after, "use", pc="ada", what=tools.POTION)[2]
+    assert actions.POTION not in after.pcs["ada"].gear
+    assert not run(after, "use", pc="ada", what=actions.POTION)[2]
 
 
 def test_a_potion_may_go_to_a_dying_friend():
-    drinker = pc(gear={**pc().gear, tools.POTION: 1})
+    drinker = pc(gear={**pc().gear, actions.POTION: 1})
     dying = pc(name="bob", hp=0, status="dying")
     t = make(ScriptedRng(2, 2), pcs={"ada": drinker, "bob": dying})
-    after, _, ok = run(t, "use", pc="ada", what=tools.POTION, target="bob")
+    after, _, ok = run(t, "use", pc="ada", what=actions.POTION, target="bob")
     assert ok
     assert (after.pcs["bob"].hp, after.pcs["bob"].status) == (6, "alive")
-    assert tools.POTION not in after.pcs["ada"].gear
+    assert actions.POTION not in after.pcs["ada"].gear
 
 
 def test_a_feature_runs_through_the_rules():
@@ -539,17 +539,19 @@ def test_nothing_alive_to_loot_is_an_error_not_a_crash():
 
 
 def test_a_tool_that_breaks_is_an_error_result_and_the_turn_goes_on(
-    monkeypatch, caplog
+    monkeypatch,
 ):
     def broken(table, args):
         raise KeyError("surprise")
 
-    monkeypatch.setitem(tools.EXECUTORS, "roll", broken)
-    t = make()
+    monkeypatch.setitem(actions.EXECUTORS, "roll", broken)
+    reported = []
+    t = replace(make(), on_failure=lambda name, error: reported.append((name, error)))
     after, line, ok = run(t, "roll", dice="1d4")
     assert (ok, after) == (False, t)
     assert line == "error: the tool failed"
-    assert "west_marches tool failed" in caplog.text
+    ((name, error),) = reported
+    assert name == "roll" and isinstance(error, KeyError)
 
 
 def test_a_spell_aimed_twice_at_one_foe_hits_it_once():
@@ -612,7 +614,7 @@ def test_death_save_refuses_second_roll_same_turn():
     assert "already" in line2
 
 
-def test_tools_use_character_name_instead_of_handle():
+def test_actions_use_character_name_instead_of_handle():
     hero = pc(name="GraceVale")
     board = make(rng=ScriptedRng(15), pcs={"erin": hero}, actors=("erin",))
     _, line, ok = run(board, "check", pc="GraceVale", test="Athletics", dc=10)
@@ -625,7 +627,7 @@ def test_a_wounded_foe_shows_hp_left_over_its_maximum_like_a_character():
     t = make(ScriptedRng(15, 4), foes=(OGRE,))
     _, line, _ = run(t, "attack", pc="ada", weapon="Longsword", foe="ogre-1")
     assert line.endswith(f"ogre-1 hp {59 - 4 - 3}/59")
-    assert tools._hp(t.pcs["ada"]) == "ada hp 12/12"
+    assert actions._hp(t.pcs["ada"]) == "ada hp 12/12"
 
 
 def test_a_save_spell_wound_shows_the_same_foe_hp_shape():
@@ -663,18 +665,18 @@ def test_a_character_has_one_action_a_turn():
 
 def test_an_attack_call_follows_attacks_per_action():
     fighter = pc(level=5)
-    assert tools.rules.attacks_per_action(SRD, fighter) == 2
+    assert actions.rules.attacks_per_action(SRD, fighter) == 2
     t = make(ScriptedRng(15, 4, 15, 4), pcs={"ada": fighter}, foes=(OGRE,))
     after = one(one(t, "attack", **SWING), "attack", **SWING)
     assert "no action left" in refused(after, "attack", **SWING)
 
 
 def test_an_attack_potion_or_spell_each_use_the_one_action():
-    drinker = pc(gear={**pc().gear, tools.POTION: 1})
+    drinker = pc(gear={**pc().gear, actions.POTION: 1})
     t = make(ScriptedRng(15, 4, 2, 2), pcs={"ada": drinker}, foes=(OGRE,))
     after = one(t, "attack", **SWING)
-    assert "no action left" in refused(after, "use", pc="ada", what=tools.POTION)
-    potion = one(t, "use", pc="ada", what=tools.POTION)
+    assert "no action left" in refused(after, "use", pc="ada", what=actions.POTION)
+    potion = one(t, "use", pc="ada", what=actions.POTION)
     assert "no action left" in refused(potion, "attack", **SWING)
     wiz = make(ScriptedRng(15, 6, 15, 6), pcs={"ada": pc("Wizard")}, foes=(OGRE,))
     bolt = one(wiz, "cast", pc="ada", spell="Fire Bolt", foes=["ogre-1"])
@@ -770,7 +772,7 @@ class Steady:
 
 
 def test_a_multiattack_foe_uses_each_listed_attack_once():
-    owlbear = tools.spawn("Owlbear", 1)
+    owlbear = actions.spawn("Owlbear", 1)
     assert SRD.monsters["Owlbear"]["multiattack"] == ["Beak", "Claws"]
     t = make(Steady(), actors=(), foes=(owlbear,))
     first = one(t, "foe_attack", foe="owlbear-1", attack="Beak", pc="bob")
@@ -784,8 +786,8 @@ def test_a_multiattack_foe_uses_each_listed_attack_once():
 
 
 def test_a_multiattack_naming_an_attack_twice_allows_it_twice(monkeypatch):
-    monkeypatch.setitem(tools.srd().monsters["Owlbear"], "multiattack", ["Claws"] * 2)
-    owlbear = tools.spawn("Owlbear", 1)
+    monkeypatch.setitem(actions.srd().monsters["Owlbear"], "multiattack", ["Claws"] * 2)
+    owlbear = actions.spawn("Owlbear", 1)
     t = make(Steady(), actors=(), foes=(owlbear,))
     claws = {"foe": "owlbear-1", "attack": "Claws", "pc": "bob"}
     twice = one(one(t, "foe_attack", **claws), "foe_attack", **claws)
@@ -796,7 +798,7 @@ def test_a_multiattack_naming_an_attack_twice_allows_it_twice(monkeypatch):
 
 
 def test_a_foe_without_multiattack_gets_one_attack_of_any_kind():
-    kobold = tools.spawn("Kobold", 1)
+    kobold = actions.spawn("Kobold", 1)
     assert "multiattack" not in SRD.monsters["Kobold"]
     t = make(Steady(), actors=(), foes=(kobold,))
     after = one(t, "foe_attack", foe="kobold-1", attack="Dagger", pc="bob")
@@ -806,25 +808,27 @@ def test_a_foe_without_multiattack_gets_one_attack_of_any_kind():
 
 
 def test_a_roll_reason_reaches_the_model_and_not_the_channel():
-    _, line, ok, public = tools.run(
+    _, line, ok, public = actions._run(
         make(ScriptedRng(4, 5)), "roll", {"dice": "2d6+3", "reason": "a trap"}
     )
     assert ok and line == "roll 2d6+3: 4+5+3 = 12 (a trap)"
     assert public == "roll 2d6+3: 4+5+3 = 12"
-    assert tools.ASIDE not in line and tools.ASIDE not in public
+    assert actions.ASIDE not in line and actions.ASIDE not in public
 
 
 def test_an_executor_line_splits_at_the_aside_into_public_and_model_parts(monkeypatch):
     monkeypatch.setitem(
-        tools.EXECUTORS, "end_expedition", lambda t, a: (t, f"open{tools.ASIDE} secret")
+        actions.EXECUTORS,
+        "end_expedition",
+        lambda t, a: (t, f"open{actions.ASIDE} secret"),
     )
-    _, line, ok, public = tools.run(make(), "end_expedition", {})
+    _, line, ok, public = actions._run(make(), "end_expedition", {})
     assert ok and line == "open secret" and public == "open"
 
 
 def test_a_failed_call_has_no_public_line():
     t = make()
-    after, line, ok, public = tools.run(t, "roll", {"dice": "1d7"})
+    after, line, ok, public = actions._run(t, "roll", {"dice": "1d7"})
     assert not ok and after is t and line.startswith("error: ") and public == ""
 
 
@@ -834,7 +838,7 @@ def test_a_damage_type_must_be_an_srd_damage_type(kind):
 
 
 def test_every_srd_damage_type_is_accepted_and_printed_in_its_srd_spelling():
-    for kind in tools.DAMAGE_TYPES:
+    for kind in actions.DAMAGE_TYPES:
         t = make(ScriptedRng(3))
         _, line, ok = run(
             t, "damage", pc="ada", dice="1d4", damage_type=kind.upper(), reason="x"
@@ -863,18 +867,20 @@ def test_the_longest_cast_result_fits_the_result_cap():
     longest = 0
     for spell in spells:
         for name, count in crowd.items():
-            foes = tuple({**tools.spawn(name, n), "hp": 1} for n in range(1, count + 1))
+            foes = tuple(
+                {**actions.spawn(name, n), "hp": 1} for n in range(1, count + 1)
+            )
             t = make(
                 Lowest(),
                 pcs={"ada": replace(wiz, spells=[spell], slots=[9] * 9)},
                 foes=foes,
             )
-            _, line = tools.EXECUTORS["cast"](
+            _, line = actions.EXECUTORS["cast"](
                 t,
                 {"pc": "ada", "spell": spell, "foes": [f["id"] for f in foes]},
             )
             longest = max(longest, len(line))
-    assert 0 < longest <= tools.MAX_RESULT
+    assert 0 < longest <= actions.MAX_RESULT
 
 
 SETBACK, DANGEROUS, DEADLY = (-1, 1), (-2, -1), (5, -2)
@@ -891,7 +897,7 @@ def stage_of(t):
 
 
 def explore(t, **args):
-    return tools.run(t, "explore", {"pc": "ada", **args})
+    return actions._run(t, "explore", {"pc": "ada", **args})
 
 
 def test_the_test_sites_are_the_tiers_they_say():
@@ -940,7 +946,7 @@ def test_hazard_damage_follows_the_acting_characters_level():
 
 
 def met_guardians(t):
-    return replace(t, expedition=replace(t.expedition, spent=(tools.GUARDIANS,)))
+    return replace(t, expedition=replace(t.expedition, spent=(actions.GUARDIANS,)))
 
 
 def test_the_guardians_are_fitted_to_the_tier_like_an_encounter():
@@ -951,7 +957,7 @@ def test_the_guardians_are_fitted_to_the_tier_like_an_encounter():
     foe = after.expedition.foes[0]
     ids = ", ".join(f["id"] for f in after.expedition.foes)
     assert public.endswith(
-        f"{ids} hp {foe['hp']}/{foe['hp_max']} AC {tools._foe_ac(foe)}"
+        f"{ids} hp {foe['hp']}/{foe['hp_max']} AC {actions._foe_ac(foe)}"
     )
     for foe in after.expedition.foes:
         assert Fraction(SRD.monsters[foe["name"]]["cr"]) <= hexmap.max_cr(1)
@@ -960,15 +966,15 @@ def test_the_guardians_are_fitted_to_the_tier_like_an_encounter():
 @pytest.mark.parametrize(("stage", "rolls"), [(0, (20,)), (1, (1,)), (2, (3, 4))])
 def test_no_stage_is_refused_because_the_visit_had_its_encounter(stage, rolls):
     t = met_guardians(at_site(rng=Rolls(*rolls), stage=stage))
-    spent = (*t.expedition.spent, tools.ENCOUNTER)
+    spent = (*t.expedition.spent, actions.ENCOUNTER)
     after, _, ok, _ = explore(replace(t, expedition=replace(t.expedition, spent=spent)))
     assert ok and stage_of(after) == stage + 1
 
 
 def test_the_guardians_leave_the_visits_encounter_unspent():
     after, _, _, _ = explore(at_site(rng=Rolls(1), stage=1))
-    assert tools.ENCOUNTER not in after.expedition.spent
-    assert tools.GUARDIANS in after.expedition.spent
+    assert actions.ENCOUNTER not in after.expedition.spent
+    assert actions.GUARDIANS in after.expedition.spent
 
 
 def test_the_sanctum_opens_only_to_a_party_that_met_the_guardians_this_visit():
@@ -1040,7 +1046,7 @@ def longest_explore(spot, stage, *first, guardian=None, party=1):
         item = {**t.hexes[spot], "guardian": guardian}
         t = replace(t, hexes={spot: item})
     return len(
-        tools.EXECUTORS["explore"](t, {"pc": "ada"})[1].partition(tools.ASIDE)[0]
+        actions.EXECUTORS["explore"](t, {"pc": "ada"})[1].partition(actions.ASIDE)[0]
     )
 
 
@@ -1052,7 +1058,7 @@ def test_the_longest_explore_result_fits_the_result_cap():
         for name in SRD.monsters:
             for party in range(1, 6):
                 lengths.append(longest_explore(spot, 1, guardian=name, party=party))
-    assert 0 < max(lengths) <= tools.MAX_RESULT
+    assert 0 < max(lengths) <= actions.MAX_RESULT
 
 
 RING_SITES = {1: (-1, 1), 2: (-2, 0), 3: (-3, 0), 4: (-4, 2), 5: (-5, 5), 6: (-5, -1)}
@@ -1084,9 +1090,9 @@ def crew_of(party):
 
 
 def assert_whole(foes, public, line):
-    assert not public.endswith("...") and len(public) <= tools.MAX_RESULT
+    assert not public.endswith("...") and len(public) <= actions.MAX_RESULT
     assert all(f["id"] in public for f in foes)
-    assert not line.endswith("...") and len(line) <= tools.MAX_RESULT
+    assert not line.endswith("...") and len(line) <= actions.MAX_RESULT
 
 
 def test_every_foe_the_budget_can_field_is_named_whole_in_an_explore_result():
@@ -1103,7 +1109,7 @@ def test_every_foe_the_budget_can_field_is_named_whole_in_an_explore_result():
 def test_every_foe_the_budget_can_field_is_named_whole_in_an_encounter_result():
     for ring, party, index, _ in budget_draws():
         t = make(Pick(index), here=RING_SITES[ring], pcs=crew_of(party))
-        after, line, ok, public = tools.run(t, "encounter", {})
+        after, line, ok, public = actions._run(t, "encounter", {})
         assert ok, (ring, party, index)
         assert_whole(after.expedition.foes, public, line)
 
@@ -1138,10 +1144,10 @@ def free_text(spec):
 
 
 def test_every_tool_has_a_valid_call_for_the_class_test():
-    assert set(VALID) == {spec.name for spec in tools.SPECS}
+    assert set(VALID) == {spec.name for spec in actions.SPECS}
 
 
-@pytest.mark.parametrize("spec", tools.SPECS, ids=lambda spec: spec.name)
+@pytest.mark.parametrize("spec", actions.SPECS, ids=lambda spec: spec.name)
 def test_free_text_a_model_writes_never_reaches_the_public_line(spec):
     base, _, _ = run(make(Steady()), "move", direction="e")
     here = replace(
@@ -1151,14 +1157,14 @@ def test_free_text_a_model_writes_never_reaches_the_public_line(spec):
     )
     for key in free_text(spec):
         args = {**VALID[spec.name], key: MARKER}
-        _, _, _, public = tools.run(here, spec.name, args)
+        _, _, _, public = actions._run(here, spec.name, args)
         assert MARKER not in public, (spec.name, key)
 
 
 @pytest.mark.parametrize(("name", "key"), [("roll", "reason"), ("note_hex", "text")])
 def test_the_model_reads_the_free_text_it_wrote(name, key):
     base, _, _ = run(make(Steady()), "move", direction="e")
-    _, line, ok, public = tools.run(base, name, {**VALID[name], key: MARKER})
+    _, line, ok, public = actions._run(base, name, {**VALID[name], key: MARKER})
     assert ok and MARKER in line and MARKER not in public
 
 
@@ -1166,7 +1172,7 @@ def test_a_hexs_stored_notes_reach_the_model_and_not_the_channel():
     t, _, _ = run(make(), "move", direction="e")
     t, _, _ = run(t, "note_hex", text=MARKER)
     back = replace(t, expedition=replace(t.expedition, hex=(0, 0)), moved=False)
-    after, line, ok, public = tools.run(back, "move", {"direction": "e"})
+    after, line, ok, public = actions._run(back, "move", {"direction": "e"})
     assert ok and f"note: {MARKER}." in line
     assert MARKER not in public and public.endswith(
         f"ring {hexmap.distance((1, 0))}; town 1 hex w"
@@ -1216,6 +1222,6 @@ def test_every_speaker_bound_tool_includes_the_hireling():
     bound = {"check", "cast", "use", "death_save", "explore"}
     bound |= {"rest", "long_rest"}
     phrase = "speaker's character or hireling"
-    assert {s.name for s in tools.SPECS if phrase in s.description} == bound
+    assert {s.name for s in actions.SPECS if phrase in s.description} == bound
     refused = run(led(bob="alive"), "rest", pc="bob")[1]
     assert phrase in refused

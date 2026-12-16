@@ -25,7 +25,7 @@ CORE = (
     "srd",
     "table",
     "text",
-    "tools",
+    "actions",
     "town",
 )
 
@@ -64,5 +64,16 @@ def test_the_core_imports_only_the_standard_library_and_itself():
         if (CORE_DIR / f"{name}.py").exists()
         for line, module in _modules(ast.parse((CORE_DIR / f"{name}.py").read_text()))
         if not _allowed(module)
+    ]
+    assert offenders == []
+
+
+def test_the_core_does_not_log():
+    offenders = [
+        f"{name}.py:{line}"
+        for name in CORE
+        if (CORE_DIR / f"{name}.py").exists()
+        for line, module in _modules(ast.parse((CORE_DIR / f"{name}.py").read_text()))
+        if module.split(".")[0] == "logging"
     ]
     assert offenders == []

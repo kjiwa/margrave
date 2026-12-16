@@ -4,13 +4,13 @@ from random import Random
 import pytest
 
 from margrave import (
+    actions,
     campaigns,
     characters,
     encounters,
     expedition,
     rules,
     table,
-    tools,
     town,
 )
 from margrave.camosur.commands import TEXT
@@ -240,7 +240,7 @@ def test_encounters_are_budgeted_for_living_hirelings_too(store, monkeypatch):
 
     monkeypatch.setattr(encounters, "foes", fielded)
     exp = replace(hired_away(store), hex=(1, 0))
-    tools.run(at_table(store, exp, "ada"), "encounter", {})
+    actions.call(at_table(store, exp, "ada"), "encounter", {})
     assert sizes == [2]
 
 

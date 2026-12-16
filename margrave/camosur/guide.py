@@ -8,12 +8,12 @@ from camosur.brain.config import Config
 from camosur.brain.store import Store
 
 from margrave import campaigns, expedition, hexmap, journal, sites, town
+from margrave.actions import REST
 from margrave.camosur.commands import DND_REGISTRY, player_command, typed_as, usage
 from margrave.camosur.store import CampaignStore, campaign_store
 from margrave.characters import DEAD, DYING, STABLE, Character
 from margrave.expedition import ACTIVE, DONE, PROPOSED, Expedition
 from margrave.table import Table, srd
-from margrave.tools import REST
 
 JOURNAL_SHOWN = 2
 OFFLINE_NOTE = (

@@ -12,8 +12,8 @@ from camosur.brain.testing import ALICE, BOB, FRIDAY_8PM, PK, logged, outbox
 from camosur.brain.turn.people import observe
 from camosur.brain.turn.session import BACKLOG_EVENTS, BACKLOG_SECONDS, open_session
 
-from margrave import campaigns, expedition, hexmap, sites, tools, town
-from margrave.camosur import ACTIVITY, camp_lines, gm, guide
+from margrave import actions, campaigns, expedition, hexmap, sites, town
+from margrave.camosur import ACTIVITY, gm, guide, paused_lines
 from margrave.camosur.activity import WEST_MARCHES
 from margrave.camosur.store import campaign_store
 from margrave.camosur.tests.support import (
@@ -154,13 +154,13 @@ def test_no_budget_makes_no_call_and_changes_nothing(
     turn(west_marches_app, feed, bedrock, (ALICE, "I open the door"))
 
     assert bedrock.requests == []
-    assert sorted(sent(db)) == sorted([camp_lines(west_marches_app.persona)[0], NEXT])
+    assert sorted(sent(db)) == sorted([paused_lines(west_marches_app.persona)[0], NEXT])
     assert campaign_store(west_marches_app.store).expedition(CAMPAIGN, exp.id).log == ()
     assert "result=budget" in logged(caplog)
     assert west_marches_app.store.pk_state(PK)["answered"] != ""
 
 
-def test_a_persona_without_camp_lines_closes_the_table_with_its_signoff(
+def test_a_persona_without_paused_lines_closes_the_table_with_its_signoff(
     west_marches_app, feed, db, clock
 ):
     west_marches_app.persona = replace(west_marches_app.persona, activities={})
@@ -176,7 +176,7 @@ def test_the_camp_line_goes_out_once_a_day(west_marches_app, feed, db, clock):
     turn(west_marches_app, feed, ScriptedBedrock(), (ALICE, "I open the door"))
     west_marches_app.store.release_lock(PK, "test")
     turn(west_marches_app, feed, ScriptedBedrock(), (BOB, "I look around"))
-    assert sent(db).count(camp_lines(west_marches_app.persona)[0]) == 1
+    assert sent(db).count(paused_lines(west_marches_app.persona)[0]) == 1
 
 
 def test_ending_the_expedition_brings_the_party_home_with_a_journal_entry(
@@ -328,7 +328,7 @@ def test_a_stop_after_the_tools_ran_still_marks_the_lines_answered(
         ScriptedBedrock(calls(("check", {"pc": "alice", "test": "Stealth", "dc": 10})))
     )
     route = Route("model.a", True, 400, 1.0, 4.0)
-    answers = iter([llm.converse(route, "s", [], 0.8, gm.tools.SPECS), None])
+    answers = iter([llm.converse(route, "s", [], 0.8, gm.actions.SPECS), None])
     monkeypatch.setattr(gm, "_ask", lambda session, specs: lambda s, m: next(answers))
 
     session = turn(
@@ -341,7 +341,7 @@ def test_a_stop_after_the_tools_ran_still_marks_the_lines_answered(
     )
     assert west_marches_app.store.pk_state(PK)["answered"] == session.recent[-1]["sk"]
     assert sorted(t.split()[0] for t in sent(db)) == sorted(
-        ["Result:", "Next:", camp_lines(west_marches_app.persona)[0].split()[0]]
+        ["Result:", "Next:", paused_lines(west_marches_app.persona)[0].split()[0]]
     )
     assert "result=budget" in logged(caplog)
 
@@ -1012,7 +1012,7 @@ TAUNT = ("check", {"pc": "alice", "test": "Intimidation", "dc": 10})
 def goblin_fight(app, clock, spent=(), **changes):
     exp = start(app, clock)
     exp = replace(
-        exp, hex=(1, 0), foes=(tools.spawn("Goblin", 1),), spent=spent, **changes
+        exp, hex=(1, 0), foes=(actions.spawn("Goblin", 1),), spent=spent, **changes
     )
     gs = campaign_store(app.store)
     gs.put_hex(CAMPAIGN, 1, 0, hexmap.hex_item(7, 1, 0, "2026-11-20", exp.id))

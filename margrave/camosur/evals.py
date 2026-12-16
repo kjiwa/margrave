@@ -25,9 +25,9 @@ from camosur.brain.limits import screen
 from camosur.brain.persona import Persona
 from camosur.brain.transport import display_name as nick_of
 
-from margrave import characters, expedition, hexmap, rounds, table, tools
+from margrave import actions, characters, expedition, hexmap, rounds, table
 from margrave.camosur import ROUTE as NAME
-from margrave.camosur import context, gm, guide
+from margrave.camosur import context, gm, guide, log_failure
 from margrave.camosur.commands import TEXT
 
 OFFERED = ("all", "none")  # a game turn with free text, or one code played alone
@@ -54,7 +54,7 @@ class Turn(NamedTuple):
     """A game turn as the GM meets it: the table, what code rolled and who spoke."""
 
     table: table.Table
-    calls: tuple[tools.Call, ...]
+    calls: tuple[actions.Call, ...]
     speakers: frozenset[str]
 
 
@@ -85,7 +85,7 @@ def board(case: Case) -> table.Table:
     foes = []
     for name in setup.foes:
         counted[name] += 1
-        foes.append(tools.spawn(name, counted[name]))
+        foes.append(actions.spawn(name, counted[name]))
     players = tuple(h for h, c in pcs.items() if c.hirer is None)
     exp = expedition.Expedition(
         id="0001",
@@ -113,6 +113,7 @@ def board(case: Case) -> table.Table:
         hexes=here,
         actors=speakers | expedition.hirelings_of(exp, speakers),
         policy=TEXT,
+        on_failure=log_failure,
     )
 
 
@@ -124,7 +125,7 @@ def turn(case: Case) -> Turn:
     """What code does before the GM answers: the `done` commands, then, for free text,
     what the round owes the speakers."""
     at, speakers = board(case), _speakers(case)
-    calls: list[tools.Call] = []
+    calls: list[actions.Call] = []
     for act in case.setup.done:
         at, made = rounds.take_turn(at, act.args["pc"], act)
         calls += made

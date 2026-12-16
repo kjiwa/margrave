@@ -1,11 +1,10 @@
-"""The GM's tools: Converse specs, and the executors that run each one on a Table.
+"""Actions resolved in code: a spec for each, and the executor that runs it on a Table.
 
 An executor takes the table and the model's arguments and returns the next table and one
 result line; a ValueError rejects the call and changes nothing. The model never states
 a number the result lines and its prompt did not give it.
 """
 
-import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -16,7 +15,6 @@ from margrave.characters import ALIVE, DEAD, DYING, STABLE, Character
 from margrave.srd import ABILITIES, DAMAGE_TYPES
 from margrave.table import Table, srd
 
-LOG = logging.getLogger("brain")
 STATUSES = (ALIVE, DYING, STABLE, DEAD)
 MAX_RESULT = 619  # a save spell felling ten foes, the most a party of five can face, measured in the tests
 MAX_NOTES = 5
@@ -44,18 +42,18 @@ TURN = "turn:"  # in `Expedition.spent`: whose turn this round is used
 BONUSED = "bonus:"  # and whose bonus action
 
 
-class ToolSpec(NamedTuple):
+class ActionSpec(NamedTuple):
     name: str
     description: str
     schema: dict
 
 
 Executor = Callable[[Table, dict], tuple[Table, str]]
-SPECS: list[ToolSpec] = []
+SPECS: list[ActionSpec] = []
 EXECUTORS: dict[str, Executor] = {}
 
 
-class ToolError(ValueError):
+class ActionError(ValueError):
     pass
 
 
@@ -68,27 +66,27 @@ class Call(NamedTuple):
 
 
 def call(table: Table, name: str, args: dict) -> tuple[Table, Call]:
-    """`run`, kept as the record of one call."""
-    table, line, ok, public = run(table, name, args)
+    """`_run`, kept as the record of one call."""
+    table, line, ok, public = _run(table, name, args)
     return table, Call(name, args, ok, line, public)
 
 
-def run(table: Table, name: str, args: dict) -> tuple[Table, str, bool, str]:
+def _run(table: Table, name: str, args: dict) -> tuple[Table, str, bool, str]:
     """The next table, the result line the model reads, whether the call worked and the
     part of the line the channel may show (empty for a rejected call, which returns the
     table unchanged)."""
     try:
         if table.ending:
-            raise ToolError("the expedition has ended")
+            raise ActionError("the expedition has ended")
         if name not in EXECUTORS:
-            raise ToolError(f"no tool {name!r}")
+            raise ActionError(f"no tool {name!r}")
         if not isinstance(args, dict):
-            raise ToolError("arguments must be an object")
+            raise ActionError("arguments must be an object")
         after, line = EXECUTORS[name](table, args)
     except ValueError as error:
         return table, _short(f"error: {error}"), False, ""
-    except Exception:  # a broken tool must not lose the turn's other results
-        LOG.exception("west_marches tool failed: %s", name)
+    except Exception as error:  # noqa: BLE001 -- a broken action must not lose the turn
+        table.on_failure(name, error)
         return table, "error: the tool failed", False, ""
     public, _, aside = line.partition(ASIDE)
     line, public = _short(public + aside), _short(public)
@@ -111,14 +109,14 @@ FOE = _prop("string", "a foe id, as listed under foes")
 MODE = _prop("string", "how the d20 rolls", enum=list(dice.MODES))
 
 
-def tool(name: str, description: str, properties: dict, required=()):
+def action(name: str, description: str, properties: dict, required=()):
     def register(executor: Executor) -> Executor:
         schema = {
             "type": "object",
             "properties": properties,
             "required": list(required),
         }
-        SPECS.append(ToolSpec(name, description, schema))
+        SPECS.append(ActionSpec(name, description, schema))
         EXECUTORS[name] = executor
         return executor
 
@@ -128,16 +126,16 @@ def tool(name: str, description: str, properties: dict, required=()):
 def _text(args: dict, key: str) -> str:
     value = args.get(key)
     if not isinstance(value, str) or not value.strip():
-        raise ToolError(f"{key} is required")
+        raise ActionError(f"{key} is required")
     return value.strip()
 
 
 def _plain(table: Table, text: str, what: str, limit: int) -> str:
     """`text` when it is plain ASCII within `limit` and names no one."""
     if len(text) > limit or not all(" " <= c <= "~" for c in text):
-        raise ToolError(f"{what} is plain ASCII, up to {limit} characters")
+        raise ActionError(f"{what} is plain ASCII, up to {limit} characters")
     if table.policy.names_someone(text):
-        raise ToolError(f"{what} must not carry a personal identifier")
+        raise ActionError(f"{what} must not carry a personal identifier")
     return text
 
 
@@ -146,7 +144,7 @@ def _int(args: dict, key: str, default: int | None = None) -> int:
     if isinstance(value, str) and value.strip().lstrip("-").isdigit():
         value = int(value)
     if not isinstance(value, int) or isinstance(value, bool):
-        raise ToolError(f"{key} must be a whole number")
+        raise ActionError(f"{key} must be a whole number")
     return value
 
 
@@ -157,7 +155,7 @@ def _mode(args: dict) -> str:
 def _named(wanted: str, names, what: str) -> str:
     found = {name.casefold(): name for name in names}
     if wanted.casefold() not in found:
-        raise ToolError(f"unknown {what} {wanted!r}")
+        raise ActionError(f"unknown {what} {wanted!r}")
     return found[wanted.casefold()]
 
 
@@ -168,14 +166,14 @@ def _resolve_pc(table: Table, who: str) -> tuple[str, Character]:
     for handle, character in table.pcs.items():
         if character.name.casefold() == key:
             return handle, character
-    raise ToolError(f"no character {who!r} in the party")
+    raise ActionError(f"no character {who!r} in the party")
 
 
 def handle_of(table: Table, args: dict) -> str | None:
     """Whose character a call names, None when it names none."""
     try:
         return _resolve_pc(table, _text(args, "pc"))[0]
-    except (ToolError, AttributeError):
+    except (ActionError, AttributeError):
         return None
 
 
@@ -184,7 +182,7 @@ def _member(
 ) -> tuple[str, Character]:
     handle, character = _resolve_pc(table, who)
     if character.status not in states:
-        raise ToolError(f"{character.name} is {character.status}")
+        raise ActionError(f"{character.name} is {character.status}")
     return handle, character
 
 
@@ -192,16 +190,18 @@ def _actor(table: Table, args: dict, states=(ALIVE,)) -> tuple[str, Character]:
     """A speaker's own character or hireling: acting for anyone else's is refused."""
     handle, character = _member(table, _text(args, "pc"), tuple(STATUSES))
     if handle not in table.actors:
-        raise ToolError(f"{character.name} is not the speaker's character or hireling")
+        raise ActionError(
+            f"{character.name} is not the speaker's character or hireling"
+        )
     if character.status not in states:
-        raise ToolError(f"{character.name} is {character.status}")
+        raise ActionError(f"{character.name} is {character.status}")
     return handle, character
 
 
 def _not_yet(table: Table, character: Character) -> None:
     """In a fight a hireling acts when the round ends, which code plays."""
     if character.hirer and table.expedition.foes and not table.hirelings_turn:
-        raise ToolError(f"{character.name} fights when the round ends")
+        raise ActionError(f"{character.name} fights when the round ends")
 
 
 def _foe(table: Table, foe_id: str) -> dict:
@@ -210,25 +210,25 @@ def _foe(table: Table, foe_id: str) -> dict:
         if foe["id"] == foe_id.casefold():
             return foe
     standing = ", ".join(f["id"] for f in foes) or "none"
-    raise ToolError(f"no foe {foe_id!r}; foes: {standing}")
+    raise ActionError(f"no foe {foe_id!r}; foes: {standing}")
 
 
 def _foes(table: Table, args: dict) -> list[dict]:
     ids = args.get("foes") or []
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
-        raise ToolError("foes must be a list of foe ids")
+        raise ActionError("foes must be a list of foe ids")
     return [_foe(table, i) for i in dict.fromkeys(ids)]
 
 
 def _no_foes(table: Table, what: str) -> None:
     if table.expedition.foes:
-        raise ToolError(f"{what} is refused while foes stand")
+        raise ActionError(f"{what} is refused while foes stand")
 
 
 def _spend(table: Table, key: str, what: str) -> tuple:
     """The expedition's spent keys with `key` added; refused when this hex visit has it."""
     if key in table.expedition.spent:
-        raise ToolError(f"{what} is already spent in this hex; move on first")
+        raise ActionError(f"{what} is already spent in this hex; move on first")
     return table.expedition.spent + (key,)
 
 
@@ -251,13 +251,13 @@ def _bump(table: Table, who: str, kind: str) -> Table:
 
 def _take_action(table: Table, handle: str, character: Character) -> Table:
     if _tally(table, handle, ACTION) >= 1 + _tally(table, handle, SURGE):
-        raise ToolError(f"{character.name} has no action left this turn")
+        raise ActionError(f"{character.name} has no action left this turn")
     return _bump(table, handle, ACTION)
 
 
 def _take_bonus(table: Table, handle: str, character: Character) -> Table:
     if _tally(table, handle, BONUS) >= 1:
-        raise ToolError(f"{character.name} has no bonus action left this turn")
+        raise ActionError(f"{character.name} has no bonus action left this turn")
     return _bump(table, handle, BONUS)
 
 
@@ -282,7 +282,7 @@ def _take_foe_attack(table: Table, foe: dict, attack: str) -> Table:
     listed = srd().monsters[foe["name"]].get("multiattack", [])
     kind = f"{FOE_ATTACKS}:{attack}" if listed else FOE_ATTACKS
     if _tally(table, foe["id"], kind) >= (listed.count(attack) if listed else 1):
-        raise ToolError(f"{foe['id']} has no attacks left this turn")
+        raise ActionError(f"{foe['id']} has no attacks left this turn")
     return _bump(table, foe["id"], kind)
 
 
@@ -311,7 +311,7 @@ def _outcome(success: bool | None) -> str:
     return "" if success is None else ": " + ("success" if success else "fail")
 
 
-@tool(
+@action(
     "roll",
     "Roll dice for anything the table needs, such as a trap's damage or a random result.",
     {"dice": DICE, "reason": _prop("string", "what it is for")},
@@ -338,7 +338,7 @@ def is_save(args: dict) -> bool:
     return str(args.get("test", "")).strip().casefold().endswith(" save")
 
 
-@tool(
+@action(
     "check",
     "A character's ability check, skill check or saving throw against a DC you set: 10 easy, 15 "
     "moderate, 20 hard. Only the speaker's character or hireling rolls a check; a save such as "
@@ -358,7 +358,7 @@ def _check(table: Table, args: dict) -> tuple[Table, str]:
     test = _text(args, "test")
     dc = _int(args, "dc")
     if not 1 <= dc <= 30:
-        raise ToolError("dc must be 1 to 30")
+        raise ActionError("dc must be 1 to 30")
     if is_save(args):
         _, character = _member(table, _text(args, "pc"), (ALIVE,))
         ability = _named(test[:-5].strip(), ABILITIES, "ability")
@@ -410,7 +410,7 @@ def _foe_ac(foe: dict) -> int:
     return srd().monsters[foe["name"]]["ac"]
 
 
-@tool(
+@action(
     "attack",
     "A weapon attack by the speaker's character on a foe: rolls to hit and, on a hit, damage. "
     "While foes stand a hireling is refused: code acts for it when the round ends.",
@@ -477,7 +477,7 @@ def _spell_damage(table: Table, spell: dict, result: rules.Cast, foes: list[dict
     return _hurt_foe(table, foes[0], result.total)
 
 
-@tool(
+@action(
     "cast",
     "The speaker's character or hireling casts a spell they know: attack and save spells name foes, "
     "healing spells name a target. While foes stand a hireling is refused.",
@@ -499,12 +499,12 @@ def _cast(table: Table, args: dict) -> tuple[Table, str]:
     name = _named(_text(args, "spell"), character.spells, "spell")
     spell = srd().spells[name]
     if "pool" in spell:
-        raise ToolError(f"{name} has no table rules; use something else")
+        raise ActionError(f"{name} has no table rules; use something else")
     table = _take_cast(table, handle, character, spell)
     foes = _foes(table, args)
     effect = next((k for k in rules.EFFECTS if k in spell), None)
     if (effect == "damage" or "save" in spell) and not foes:
-        raise ToolError(f"{name} needs foes")
+        raise ActionError(f"{name} needs foes")
     target, receiver = (
         _recipient(table, args, handle) if effect == "heal" else (handle, character)
     )
@@ -526,7 +526,7 @@ def _cast(table: Table, args: dict) -> tuple[Table, str]:
     return table, head
 
 
-@tool(
+@action(
     "use",
     "The speaker's character or hireling uses a feature (Second Wind, Action Surge, Preserve "
     f"Life) or drinks a {POTION}.",
@@ -549,7 +549,7 @@ def _use(table: Table, args: dict) -> tuple[Table, str]:
             _take_action(table, handle, character), handle, character, target, receiver
         )
     if other is not None and what != "Preserve Life":
-        raise ToolError(f"{what} is only for its user")
+        raise ActionError(f"{what} is only for its user")
     table = _take_feature(table, handle, character, what)
     user, healed, used = rules.use_feature(srd(), character, what, table.rng, other)
     table = _put_pc(table, handle, user)
@@ -575,7 +575,7 @@ def _drink(
     table: Table, handle: str, character: Character, target: str, receiver: Character
 ):
     if character.gear.get(POTION, 0) < 1:
-        raise ToolError(f"{character.name} has no {POTION}")
+        raise ActionError(f"{character.name} has no {POTION}")
     rolled = dice.roll(dice.parse(srd().equipment["gear"][POTION]["heal"]), table.rng)
     left = {**character.gear, POTION: character.gear[POTION] - 1}
     drinker = replace(character, gear={k: v for k, v in left.items() if v > 0})
@@ -593,7 +593,7 @@ def _rider_line(character: Character, rider: rules.Rider) -> str:
     return f"{line}, {rider.damage.total} {rider.damage.damage_type}"
 
 
-@tool(
+@action(
     "foe_attack",
     "A foe attacks a party member. Code rolls it when the round ends.",
     {
@@ -632,11 +632,11 @@ def _damage_type(args: dict) -> str:
     if kind is None or kind == "":
         return ""
     if not isinstance(kind, str):
-        raise ToolError("damage_type must be text")
+        raise ActionError("damage_type must be text")
     return f" {_named(kind.strip(), DAMAGE_TYPES, 'damage type')}"
 
 
-@tool(
+@action(
     "damage",
     "Damage a party member from something that is not a foe's attack, such as a fall or a trap "
     "whose save failed.",
@@ -660,7 +660,7 @@ def _damage(table: Table, args: dict) -> tuple[Table, str]:
     ), f"{character.name} takes {total}{kind}; {_hp(hurt)}"
 
 
-@tool(
+@action(
     "death_save",
     "The death saving throw of the speaker's character or hireling when it is dying. Code "
     "rolls it.",
@@ -670,7 +670,7 @@ def _damage(table: Table, args: dict) -> tuple[Table, str]:
 def _death_save(table: Table, args: dict) -> tuple[Table, str]:
     handle, character = _actor(table, args, (DYING,))
     if handle in table.death_saved:
-        raise ToolError(f"{character.name} already rolled a death save this turn")
+        raise ActionError(f"{character.name} already rolled a death save this turn")
     saved, result = rules.death_save(character, table.rng)
     line = f"{character.name} death save {result.roll}"
     updated = replace(
@@ -690,7 +690,7 @@ def _movers(table: Table) -> set[str]:
     return {k for k in living if table.pcs[k].hirer is None} or living
 
 
-@tool(
+@action(
     "move",
     "The party travels one hex in a compass direction: e, ne, nw, w, sw or se. Foes left "
     "standing are left behind, and entering town ends the expedition.",
@@ -703,9 +703,9 @@ def _movers(table: Table) -> set[str]:
 )
 def _move(table: Table, args: dict) -> tuple[Table, str]:
     if table.moved:
-        raise ToolError("party already moved this turn")
+        raise ActionError("party already moved this turn")
     if not table.actors & _movers(table):
-        raise ToolError("no living speaker to move the party")
+        raise ActionError("no living speaker to move the party")
     heading = _named(_text(args, "direction"), hexmap.DIRECTIONS, "direction")
     q, r = hexmap.neighbours(*table.expedition.hex)[heading]
     table = replace(
@@ -751,7 +751,7 @@ def _hex_foes(table: Table, kind: str | None = None) -> tuple:
     return tuple(spawn(name, n) for n in range(1, count + 1))
 
 
-@tool(
+@action(
     "encounter",
     "Roll an encounter for the current hex: monsters fitted to how far it is from town. "
     "Refused in town or while foes stand.",
@@ -759,14 +759,14 @@ def _hex_foes(table: Table, kind: str | None = None) -> tuple:
 )
 def _encounter(table: Table, args: dict) -> tuple[Table, str]:
     if table.expedition.hex == hexmap.TOWN_HEX:
-        raise ToolError("an encounter is refused in town")
+        raise ActionError("an encounter is refused in town")
     _no_foes(table, "an encounter")
     _spend(table, ENCOUNTER, "an encounter")
     foes = _hex_foes(table)
     return _fight(table, foes, ENCOUNTER), f"encounter: {_roster(foes)}"
 
 
-@tool(
+@action(
     "loot",
     "Search what a defeated encounter left; the coins are shared among the living. Once per "
     "cleared encounter.",
@@ -775,7 +775,7 @@ def _encounter(table: Table, args: dict) -> tuple[Table, str]:
 def _loot(table: Table, args: dict) -> tuple[Table, str]:
     _no_foes(table, "looting")
     if table.expedition.loots < 1:
-        raise ToolError("nothing left to loot")
+        raise ActionError("nothing left to loot")
     after, line = _pay_loot(table)
     return _put_expedition(after, loots=table.expedition.loots - 1), line
 
@@ -785,7 +785,7 @@ def _pay_loot(table: Table) -> tuple[Table, str]:
     total = loot.roll_cp(tier, table.rng)
     split = loot.share(table.pcs, total)
     if not (split.heirs or split.hired):
-        raise ToolError("no one is alive to share the loot")
+        raise ActionError("no one is alive to share the loot")
     paid = [f"loot {total} cp"]
     if split.heirs:
         paid.append(f"{split.each} cp each to {split.heirs}")
@@ -841,7 +841,7 @@ def _advance(table: Table, stage: int) -> Table:
     return table
 
 
-@tool(
+@action(
     "explore",
     "Investigate, enter or search the site at the party's hex, one stage at a time: the "
     "approach (a check, with a hazard on a failure), the guardians, then the sanctum and "
@@ -854,15 +854,17 @@ def _advance(table: Table, stage: int) -> Table:
 def _explore(table: Table, args: dict) -> tuple[Table, str]:
     handle, character = _actor(table, args)
     if all(c.status == DEAD for c in table.pcs.values() if c.hirer is None):
-        raise ToolError("no player character is left alive; a hireling cannot explore")
+        raise ActionError(
+            "no player character is left alive; a hireling cannot explore"
+        )
     _no_foes(table, "exploring")
     here = table.expedition.hex
     found = sites.site(table.seed, *here) if here in table.hexes else None
     if found is None:
-        raise ToolError("there is no site here")
+        raise ActionError("there is no site here")
     done = _stage(table)
     if done >= len(sites.KINDS):
-        raise ToolError(f"{found.name} is already cleared")
+        raise ActionError(f"{found.name} is already cleared")
     severity = hexmap.max_cr(hexmap.distance(here))
     run_stage = (_approach, _challenge, _sanctum)[done]
     after, line = run_stage(
@@ -873,7 +875,7 @@ def _explore(table: Table, args: dict) -> tuple[Table, str]:
     return _advance(after, done + 1), line
 
 
-@tool(
+@action(
     "rest",
     "A short rest for the speaker's character or hireling, spending hit dice to heal. Refused "
     "while foes stand.",
@@ -898,19 +900,19 @@ def _require_camp(table: Table, handle: str, character: Character) -> None:
     hours, which an expedition stands in for. Fighting breaks it."""
     _no_foes(table, "a long rest")
     if table.expedition.hex == hexmap.TOWN_HEX:
-        raise ToolError(
+        raise ActionError(
             f'a long rest in town is the inn: "{table.policy.command("expedition", "end")}", '
             f'then "{table.policy.command("long", "rest")}"'
         )
     if character.hp < 1:
-        raise ToolError(f"{character.name} needs at least 1 hp for a long rest")
+        raise ActionError(f"{character.name} needs at least 1 hp for a long rest")
     if handle in table.expedition.camped:
-        raise ToolError(
+        raise ActionError(
             f"{character.name} has already taken a long rest this expedition"
         )
 
 
-@tool(
+@action(
     "long_rest",
     "A long rest in camp for the speaker's character or hireling: all hit points, spell "
     "slots and features back. Once per expedition for each. Refused while foes stand, at "
@@ -929,7 +931,7 @@ def _long_rest(table: Table, args: dict) -> tuple[Table, str]:
     )
 
 
-@tool(
+@action(
     "note_hex",
     f"Leave a note on the current hex for later expeditions, {NOTE_CHARS} characters at most.",
     {"text": _prop("string", "plain ASCII, no names or contact details")},
@@ -939,11 +941,11 @@ def _note_hex(table: Table, args: dict) -> tuple[Table, str]:
     text = _text(args, "text")
     here = table.expedition.hex
     if here not in table.hexes:
-        raise ToolError("there is no hex to note here")
+        raise ActionError("there is no hex to note here")
     _plain(table, text, "a note", NOTE_CHARS)
     found = table.hexes[here]
     if len(found.get("notes", [])) >= MAX_NOTES:
-        raise ToolError(f"the hex already has {MAX_NOTES} notes")
+        raise ActionError(f"the hex already has {MAX_NOTES} notes")
     updated = {**found, "notes": [*found.get("notes", []), text]}
     after = replace(
         table, hexes={**table.hexes, here: updated}, touched=table.touched | {here}
@@ -951,7 +953,7 @@ def _note_hex(table: Table, args: dict) -> tuple[Table, str]:
     return after, f"{NOTED} {here[0]},{here[1]}{ASIDE}: {text}"
 
 
-@tool(
+@action(
     "end_expedition",
     "End the expedition: the party returns to town with its share of the xp.",
     {},
