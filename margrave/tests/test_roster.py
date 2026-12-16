@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from margrave import campaigns, expedition, roster, town
+from margrave import campaigns, expedition, roster, table, town
 from margrave.characters import DEAD, Character, build
 from margrave.expedition import ExpeditionError
 from margrave.roster import RosterError
@@ -230,3 +230,26 @@ def test_abandon_reports_a_proposed_expedition_without_changing_it(repo):
     ]
     assert in_repo(repo, waiting).status == expedition.PROPOSED
     assert campaigns.open_expedition(repo, CAMPAIGN, "ada") == waiting
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        lambda repo: roster.upkeep(
+            repo, TEXT, CAMPAIGN, NOW + 999 * 3600, "camosur", closed=False
+        ),
+        lambda repo: roster.abandon(repo, TEXT, CAMPAIGN, "ada", NOW),
+    ],
+    ids=["upkeep", "abandon"],
+)
+def test_an_expedition_that_could_not_be_brought_home_is_not_reported_ended(
+    monkeypatch, end
+):
+    sheet = build(SRD, "Ada", "Human", "Fighter")
+    plan = expedition.propose("0001", "ada", "scout", [], policy=TEXT)
+    active, _ = expedition.start(plan, {"ada": sheet}, NOW)
+    repo = memory_repository()
+    repo.put_pc(CAMPAIGN, "ada", sheet.item())
+    repo.put_expedition(CAMPAIGN, active)
+    monkeypatch.setattr(table, "bring_home", lambda *args, **kwargs: False)
+    assert end(repo) == []

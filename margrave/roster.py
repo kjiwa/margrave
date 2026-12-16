@@ -219,8 +219,8 @@ def upkeep(
         if closed:
             exp = pause(repo, campaign, exp)
         if expedition.timed_out(exp, now, limit):
-            table.bring_home(repo, campaign, exp, now, author=author, policy=policy)
-            timed_out.append(exp)
+            if table.bring_home(repo, campaign, exp, now, author=author, policy=policy):
+                timed_out.append(exp)
     return timed_out
 
 
@@ -232,7 +232,8 @@ def abandon(
     ended = []
     for exp in repo.expeditions(campaign).values():
         if exp.status != DONE and exp.party == (handle,):
-            if exp.status == ACTIVE:
-                table.bring_home(repo, campaign, exp, now, policy=policy)
-            ended.append(exp)
+            if exp.status != ACTIVE or table.bring_home(
+                repo, campaign, exp, now, policy=policy
+            ):
+                ended.append(exp)
     return ended

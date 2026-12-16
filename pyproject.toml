@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "margrave"
-version = "0.1.0"
+version = "0.2.0"
 description = "A West Marches campaign engine: SRD 5.1 rules, hex map and expeditions resolved in code, with a camosur activity"
 readme = "README.md"
 license = "Apache-2.0"

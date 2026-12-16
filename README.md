@@ -73,6 +73,8 @@ print(made.public)
 
 Dice and the clock are arguments, so a run with the same seed repeats. `actions.call` is the one place an action resolves, whether code, a player's command or a model asks for it.
 
+The API reference, linked as the repository's homepage, documents the public modules; other modules may change in any release.
+
 ## Play on IRC with camosur
 
 ```sh
@@ -80,7 +82,7 @@ pip install 'margrave[camosur]'
 camosur run irc.example.org/#channel --nick demo
 ```
 
-camosur finds the game through the `camosur.activities` entry point `west_marches`. margrave 0.1 needs camosur 0.18. The persona holds the game master's prompt and the `paused` lines the table says when the budget runs out, under `[activities.west_marches]` (`margrave/camosur/persona.example.toml` shows both); `routes.west_marches` names the model, which defaults to `banter`'s.
+camosur finds the game through the `camosur.activities` entry point `west_marches`. margrave 0.2 needs camosur 0.18. The persona holds the game master's prompt and the `paused` lines the table says when the budget runs out, under `[activities.west_marches]` (`margrave/camosur/persona.example.toml` shows both); `routes.west_marches` names the model, which defaults to `banter`'s.
 
 With no model, `!dnd` plays in full by command, without a story. The owner opens the table with `/msg demo campaign create <name> #channel`, then in the channel:
 

@@ -45,8 +45,9 @@ def create_expedition(repo: Repository, campaign: str, exp: Expedition) -> Exped
 def save_expedition(
     repo: Repository, campaign: str, exp: Expedition, pcs: Mapping[str, Character]
 ) -> bool:
-    """Writes the expedition and its PCs together; False, writing nothing, when it
-    would be a second active expedition or seat a handle in two open ones."""
+    """Writes the expedition and its PCs together; False, writing nothing, when the
+    stored expedition is done, or when it would be a second active expedition or seat
+    a handle in two open ones."""
     with repo.transaction():
         stored = repo.expeditions(campaign)
         kept = stored.pop(exp.id, None)

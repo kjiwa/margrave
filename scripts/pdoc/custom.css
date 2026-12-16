@@ -1,0 +1,57 @@
+/* pdoc's defaults miss WCAG AA contrast for code, a 44px touch target and a 320px viewport. */
+.pdoc {
+    --muted: #565e64;
+    --def: #005c00;
+    --annotation: #005c1a;
+    --name: #00518f;
+}
+
+.pdoc-code .k,
+.pdoc-code .kc,
+.pdoc-code .kn,
+.pdoc-code .nb,
+.pdoc-code .bp {
+    color: #005c00;
+}
+
+.pdoc .param,
+.pdoc .return-annotation {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+
+.view-source-button {
+    line-height: 2.75rem;
+}
+
+.pdoc .docstring a,
+.pdoc .signature a,
+.pdoc .annotation a {
+    text-decoration: underline;
+}
+
+/* pdoc's permalink anchors have no text; the navigation links to every member. */
+.pdoc .headerlink {
+    display: none;
+}
+
+.pdoc .attr,
+.pdoc .attr.variable,
+.pdoc .default_value {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+nav.pdoc a,
+nav.pdoc input[type=search],
+.pdoc .git-button {
+    box-sizing: border-box;
+    min-height: 2.75rem;
+}
+
+nav.pdoc a,
+.pdoc .git-button {
+    display: flex;
+    align-items: center;
+}

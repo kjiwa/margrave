@@ -31,7 +31,7 @@ class Table:
     """One GM turn's state. `pcs` holds the players and then the hirelings, `actors`
     the handles whose lines are being answered and their hirelings, `touched` the hexes
     to write back, `ending` set when the party should go home, `policy` the host's rules
-    for a player's words, `on_failure` told of an action that raised. `acted` tallies what each actor and foe has spent this turn and
+    for a player's words, `on_failure` told of an action that raised (it must not raise). `acted` tallies what each actor and foe has spent this turn and
     `hirelings_turn` is set while the round's end plays them; neither is stored."""
 
     campaign: str

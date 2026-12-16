@@ -1,0 +1,7 @@
+{% extends "default/module.html.jinja2" %}
+{# A path's value is where the building machine keeps the package, so it is left out. #}
+{% macro default_value(var) -%}
+    {%- if var.default_value_str and "Path(" not in var.default_value_str %}
+        = <span class="default_value">{{ var.default_value_str | escape | linkify }}</span>
+    {%- endif -%}
+{% endmacro %}
