@@ -210,13 +210,19 @@ def test_abandon_ends_what_the_handle_is_alone_in(repo):
     assert in_repo(repo, shared).status == expedition.PROPOSED
 
 
-def test_abandon_reports_a_proposed_expedition_without_changing_it(repo):
-    waiting = proposed(repo, "ada")
+def test_abandon_ends_a_proposed_expedition_and_refunds_its_hirelings(repo):
+    waiting = testing.hired(repo, CAMPAIGN, proposed(repo, "ada"))
+    me = Character.from_item(repo.pc(CAMPAIGN, "ada"))
     assert [e.id for e in roster.abandon(repo, CAMPAIGN, "ada", now=NOW)] == [
         waiting.id
     ]
-    assert in_repo(repo, waiting).status == expedition.PROPOSED
-    assert campaigns.open_expedition(repo, CAMPAIGN, "ada") == waiting
+    ended = in_repo(repo, waiting)
+    assert (ended.status, ended.ended, ended.hirelings) == (expedition.DONE, NOW, {})
+    assert campaigns.open_expedition(repo, CAMPAIGN, "ada") is None
+    assert (
+        Character.from_item(repo.pc(CAMPAIGN, "ada")).money
+        == me.money + town.HIRELING_CP
+    )
 
 
 @pytest.mark.parametrize(

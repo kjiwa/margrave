@@ -308,13 +308,19 @@ def abandon(
     author: str = "GM",
     policy: TextPolicy = TextPolicy(),
 ) -> list[Expedition]:
-    """Brings home the active expeditions that the handle is alone in. Returns those and
-    the proposed ones it is alone in, which stay open."""
+    """Ends the expeditions that the handle is alone in: an active one comes home, and a
+    proposed one closes with the wage of its hirelings refunded. Returns those it ended.
+    """
     ended = []
     for exp in repo.expeditions(campaign).values():
-        if exp.status != DONE and exp.party == (handle,):
-            if exp.status != ACTIVE or table.bring_home(
+        if exp.status == DONE or exp.party != (handle,):
+            continue
+        if exp.status == ACTIVE:
+            done = table.bring_home(
                 repo, campaign, exp, now=now, author=author, policy=policy
-            ):
-                ended.append(exp)
+            )
+        else:
+            done = leave(repo, campaign, exp, handle, now=now)
+        if done:
+            ended.append(exp)
     return ended
