@@ -1,6 +1,8 @@
 """Foes fitted to a ring and a party by the SRD 5.2.1 XP budget."""
 
 from fractions import Fraction
+from random import Random
+from typing import Any
 
 from margrave import hexmap
 from margrave.srd import Srd
@@ -10,19 +12,21 @@ DIFFICULTY = "moderate"
 CROWD_PER_PC = 2
 
 
-def _within(srd: Srd, ring: int) -> dict:
+def _within(srd: Srd, ring: int) -> dict[str, Any]:
     ceiling = hexmap.max_cr(ring)
     return {n: m for n, m in srd.monsters.items() if Fraction(m["cr"]) <= ceiling}
 
 
-def foes(srd: Srd, ring: int, party: int, rng, kind: str | None = None) -> tuple:
+def foes(
+    srd: Srd, ring: int, party: int, rng: Random, kind: str | None = None
+) -> tuple[str, int]:
     """A monster name and how many of it, spending the ring's budget for `party` characters
     without going over (SRD 5.2.1 p.202: XP Budget per Character x characters), except that
     a lone foe is fielded when even the cheapest eligible monster exceeds it. The ring's
     tier stands for the party level. `kind` keeps a monster already chosen."""
     party = max(1, party)
     level = hexmap.max_cr(ring)
-    budget = srd.encounters["budget"][DIFFICULTY][level - 1] * party
+    budget: int = srd.encounters["budget"][DIFFICULTY][level - 1] * party
     monsters = _within(srd, ring)
     if kind is None:
         pool = sorted(n for n, m in monsters.items() if m["xp"] <= budget)

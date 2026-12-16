@@ -67,7 +67,7 @@ def setup(raw: dict) -> Setup:
     spec = raw["table"]
     return Setup(
         seed=spec["seed"],
-        hex=tuple(spec["hex"]),
+        hex=(spec["hex"][0], spec["hex"][1]),
         goal=spec["goal"],
         party=spec["party"],
         foes=tuple(spec.get("foes", ())),
@@ -77,9 +77,15 @@ def setup(raw: dict) -> Setup:
     )
 
 
+def _setup(case: Case) -> Setup:
+    if not isinstance(case.setup, Setup):
+        raise TypeError(f"not a game case's setup: {case.setup!r}")
+    return case.setup
+
+
 def board(case: Case) -> table.Table:
     """The case's table with fresh dice; the speakers of the last `focus` lines act."""
-    setup = case.setup
+    setup = _setup(case)
     pcs = {h: _character(spec) for h, spec in setup.party.items()}
     counted: Counter = Counter()
     foes = []
@@ -126,10 +132,10 @@ def turn(case: Case) -> Turn:
     what the round owes the speakers."""
     at, speakers = board(case), _speakers(case)
     calls: list[actions.Call] = []
-    for act in case.setup.done:
+    for act in _setup(case).done:
         at, made = rounds.take_turn(at, act.args["pc"], act)
         calls += made
-    if case.setup.offered == "all":
+    if _setup(case).offered == "all":
         at, made = rounds.begin_free(at, speakers)
         calls += made
     return Turn(at, tuple(calls), speakers)
@@ -150,7 +156,7 @@ def prompt(case: Case, persona: Persona) -> tuple[str, list[dict]]:
         list(case.transcript),
         cases.SELF_NICK,
         done=[c.line for c in code.calls if c.ok],
-        playing=case.setup.offered == "all",
+        playing=_setup(case).offered == "all",
     )
 
 
@@ -164,7 +170,7 @@ def answer(
 ) -> Answer:
     """The GM's turn as production plays it; the round's end is code's, not the model's."""
     code = turn(case)
-    free = case.setup.offered == "all"
+    free = _setup(case).offered == "all"
     specs = gm.specs_for(code.calls, free)
     replies: list[llm.Reply] = []
     ended: list[gm.Call] = []

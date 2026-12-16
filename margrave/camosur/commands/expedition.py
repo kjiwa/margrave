@@ -289,6 +289,7 @@ def end(ctx: Context) -> list[str]:
     ):
         raise CommandError(f'expedition {exp.id} changed; "{_listing()}" shows it')
     ended = campaign_store(ctx.store).expedition(campaign, exp.id)
+    assert ended is not None  # `bring_home` just saved it
     return [
         f"expedition {exp.id} ended; the party is back in town",
         expedition.summary(table.srd(), ended),

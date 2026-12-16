@@ -96,13 +96,17 @@ def _goal(exp: Expedition, seed: int) -> str:
     """The goal as the page words it: a goal typed by a player can name anyone."""
     if exp.target is None:
         return FREE_GOAL
-    return town.contract_goal(sites.site(seed, *exp.target).name)
+    site = sites.site(seed, *exp.target)
+    assert site is not None  # a contract's target is a hex with a site
+    return town.contract_goal(site.name)
 
 
 def _current(exp: Expedition, hexes: dict, seed: int, town_name: str) -> page.Current:
     target, stage, bearing, paid = None, 0, "", town.Bounty(0, 0)
     if exp.target is not None:
-        target = sites.site(seed, *exp.target).name
+        site = sites.site(seed, *exp.target)
+        assert site is not None  # a contract's target is a hex with a site
+        target = site.name
         stage = hexes.get(exp.target, {}).get("stage", 0)
         bearing = hexmap.bearing(exp.target, exp.hex)
         paid = town.bounty(srd(), exp.target)
@@ -126,8 +130,13 @@ def _party(gs: CampaignStore, campaign: str, exp: Expedition | None) -> tuple:
         return tuple(m for m in members if m.status == ALIVE)
     return (
         *members,
-        *(_member(c.item(), pcs[c.hirer]["name"]) for c in expedition.hired(exp)),
+        *(_hired_member(pcs, c) for c in expedition.hired(exp)),
     )
+
+
+def _hired_member(pcs: dict[str, dict], hireling: Character) -> page.Member:
+    assert hireling.hirer is not None  # `expedition.hired` yields hirelings
+    return _member(hireling.item(), pcs[hireling.hirer]["name"])
 
 
 def _results(exp: Expedition | None) -> tuple:
@@ -151,6 +160,8 @@ def _day(stamp: float, config: Config) -> str:
 
 
 def _past_one(exp: Expedition, seed: int, config: Config) -> page.Past:
+    # `_returned` keeps the started ones, and every way to `DONE` sets `ended`.
+    assert exp.started is not None and exp.ended is not None
     return page.Past(
         int(exp.id),
         _goal(exp, seed),
@@ -190,7 +201,7 @@ def snapshot(store: Store, config: Config, campaign: str, meta: dict) -> page.Sn
         _current(exp, hexes, seed, town_name) if exp else None,
         _party(gs, campaign, exp),
         results,
-        int(reported.id) if results else None,
+        int(reported.id) if reported and results else None,
         _board(store, campaign),
         tuple(_past_one(e, seed, config) for e in returned[:PAST_SHOWN]),
     )

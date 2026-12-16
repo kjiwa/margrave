@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 from itertools import zip_longest
 from random import Random
+from typing import Any
 
 from margrave.characters import (
     ALIVE,
@@ -17,7 +18,7 @@ from margrave.characters import (
     spells_known,
     uses_max,
 )
-from margrave.dice import D20, Dice, d20, parse, roll
+from margrave.dice import D20, Dice, Roll, d20, parse, roll
 from margrave.srd import ABILITIES, Srd
 
 SKILLS = {
@@ -57,7 +58,7 @@ class RulesError(ValueError):
 @dataclass(frozen=True)
 class Check:
     what: str
-    rolls: tuple
+    rolls: tuple[int, ...]
     kept: int
     bonus: int
     total: int
@@ -67,7 +68,7 @@ class Check:
 
 @dataclass(frozen=True)
 class Attack:
-    rolls: tuple
+    rolls: tuple[int, ...]
     kept: int
     bonus: int
     total: int
@@ -78,7 +79,7 @@ class Attack:
 
 @dataclass(frozen=True)
 class Damage:
-    rolls: tuple
+    rolls: tuple[int, ...]
     total: int
     damage_type: str
 
@@ -101,8 +102,8 @@ class Cast:
     spell: str
     slot: int
     effect: str | None
-    attacks: tuple
-    rolls: tuple
+    attacks: tuple[Attack, ...]
+    rolls: tuple[int, ...]
     total: int
     dc: int | None
 
@@ -118,18 +119,19 @@ class DeathSave:
 class Rest:
     healed: int
     spent: int
-    rolls: tuple
+    rolls: tuple[int, ...]
 
 
 @dataclass(frozen=True)
 class FeatureUse:
     feature: str
     healed: int
-    rolls: tuple
+    rolls: tuple[int, ...]
 
 
 def proficiency(srd: Srd, character: Character) -> int:
-    return srd.xp["proficiency"][character.level - 1]
+    bonus: int = srd.xp["proficiency"][character.level - 1]
+    return bonus
 
 
 def _roll_d20(srd: Srd, character: Character, rng: Random, mode: str) -> D20:
@@ -142,7 +144,16 @@ def _roll_d20(srd: Srd, character: Character, rng: Random, mode: str) -> D20:
     return D20(tuple(rolls), kept)
 
 
-def _test(srd, character, what, ability, level, rng, mode, dc):
+def _test(
+    srd: Srd,
+    character: Character,
+    what: str,
+    ability: str,
+    level: int,
+    rng: Random,
+    mode: str,
+    dc: int | None,
+) -> Check:
     bonus = modifier(character.abilities[ability]) + level * proficiency(srd, character)
     result = _roll_d20(srd, character, rng, mode)
     total = result.kept + bonus
@@ -164,7 +175,14 @@ def _skill_level(srd: Srd, character: Character, skill: str) -> int:
     return 2 if skill in expert else 1
 
 
-def check(srd, character, what, rng, mode="normal", dc=None) -> Check:
+def check(
+    srd: Srd,
+    character: Character,
+    what: str,
+    rng: Random,
+    mode: str = "normal",
+    dc: int | None = None,
+) -> Check:
     if what in ABILITIES:
         return _test(srd, character, what, what, 0, rng, mode, dc)
     if what not in SKILLS:
@@ -173,7 +191,14 @@ def check(srd, character, what, rng, mode="normal", dc=None) -> Check:
     return _test(srd, character, what, SKILLS[what], level, rng, mode, dc)
 
 
-def save(srd, character, ability, rng, mode="normal", dc=None) -> Check:
+def save(
+    srd: Srd,
+    character: Character,
+    ability: str,
+    rng: Random,
+    mode: str = "normal",
+    dc: int | None = None,
+) -> Check:
     if ability not in ABILITIES:
         raise RulesError(f"unknown ability {ability!r}: use {', '.join(ABILITIES)}")
     proficient = ability in srd.classes[character.class_]["saves"]
@@ -205,15 +230,16 @@ def _resolve(d: D20, bonus: int, ac: int, crit_at: int) -> Attack:
     return Attack(d.rolls, d.kept, bonus, total, ac, hit, crit)
 
 
-def _weapon(srd: Srd, character: Character, name: str) -> dict:
+def _weapon(srd: Srd, character: Character, name: str) -> dict[str, Any]:
     if name not in srd.equipment["weapons"]:
         raise RulesError(f"unknown weapon {name!r}")
     if name not in character.gear:
         raise RulesError(f"{character.name} does not carry {name}")
-    return srd.equipment["weapons"][name]
+    weapon: dict[str, Any] = srd.equipment["weapons"][name]
+    return weapon
 
 
-def _weapon_modifier(character: Character, weapon: dict) -> int:
+def _weapon_modifier(character: Character, weapon: dict[str, Any]) -> int:
     strength = modifier(character.abilities["str"])
     dexterity = modifier(character.abilities["dex"])
     if "finesse" in weapon["properties"]:
@@ -221,14 +247,23 @@ def _weapon_modifier(character: Character, weapon: dict) -> int:
     return strength if weapon["kind"] == "melee" else dexterity
 
 
-def _weapon_proficient(srd: Srd, character: Character, name: str, weapon: dict) -> bool:
+def _weapon_proficient(
+    srd: Srd, character: Character, name: str, weapon: dict[str, Any]
+) -> bool:
     trained = srd.classes[character.class_]["weapons"] + srd.races[character.race].get(
         "weapons", []
     )
     return name in trained or weapon["category"] in trained
 
 
-def attack(srd, character, weapon_name, rng, ac, mode="normal") -> Attack:
+def attack(
+    srd: Srd,
+    character: Character,
+    weapon_name: str,
+    rng: Random,
+    ac: int,
+    mode: str = "normal",
+) -> Attack:
     weapon = _weapon(srd, character, weapon_name)
     bonus = _weapon_modifier(character, weapon)
     if _weapon_proficient(srd, character, weapon_name, weapon):
@@ -237,7 +272,7 @@ def attack(srd, character, weapon_name, rng, ac, mode="normal") -> Attack:
     return _resolve(d, bonus, ac, crit_range(srd, character))
 
 
-def _roll_dice(notation: str, rng: Random, crit: bool = False):
+def _roll_dice(notation: str, rng: Random, crit: bool = False) -> Roll:
     dice = parse(notation)
     return roll(Dice(dice.count * (2 if crit else 1), dice.sides, dice.bonus), rng)
 
@@ -251,11 +286,19 @@ def has_sneak_attack(srd: Srd, character: Character) -> bool:
 def _sneak_dice(srd: Srd, character: Character) -> str:
     for feature in features(srd, character.class_, character.level):
         if "dice_by_level" in feature:
-            return feature["dice_by_level"][character.level - 1]
+            notation: str = feature["dice_by_level"][character.level - 1]
+            return notation
     raise RulesError(f"{character.name} has no Sneak Attack")
 
 
-def damage(srd, character, weapon_name, rng, crit=False, sneak=False) -> Damage:
+def damage(
+    srd: Srd,
+    character: Character,
+    weapon_name: str,
+    rng: Random,
+    crit: bool = False,
+    sneak: bool = False,
+) -> Damage:
     weapon = _weapon(srd, character, weapon_name)
     base = _roll_dice(weapon["dice"], rng, crit)
     rolls, total = base.rolls, base.total + _weapon_modifier(character, weapon)
@@ -265,7 +308,7 @@ def damage(srd, character, weapon_name, rng, crit=False, sneak=False) -> Damage:
     return Damage(rolls, max(0, total), weapon["damage_type"])
 
 
-def _rider(srd, extra, target, rng) -> Rider:
+def _rider(srd: Srd, extra: dict[str, Any], target: Character, rng: Random) -> Rider:
     saved = save(srd, target, extra["save"], rng, dc=extra["dc"])
     rolled = _roll_dice(extra["dice"], rng)
     total = rolled.total
@@ -275,7 +318,12 @@ def _rider(srd, extra, target, rng) -> Rider:
 
 
 def monster_attack(
-    srd, monster_name, attack_name, target, rng, mode="normal"
+    srd: Srd,
+    monster_name: str,
+    attack_name: str,
+    target: Character,
+    rng: Random,
+    mode: str = "normal",
 ) -> MonsterAttack:
     monster = srd.monsters[monster_name]
     found = [a for a in monster["attacks"] if a["name"] == attack_name]
@@ -293,7 +341,14 @@ def monster_attack(
     )
 
 
-def monster_save(srd, monster_name, ability, dc, rng, mode="normal") -> Check:
+def monster_save(
+    srd: Srd,
+    monster_name: str,
+    ability: str,
+    dc: int,
+    rng: Random,
+    mode: str = "normal",
+) -> Check:
     if ability not in ABILITIES:
         raise RulesError(f"unknown ability {ability!r}: use {', '.join(ABILITIES)}")
     if monster_name not in srd.monsters:
@@ -369,13 +424,14 @@ def death_save(character: Character, rng: Random) -> tuple[Character, DeathSave]
     return updated, DeathSave(natural, successes, failures)
 
 
-def _usable(srd: Srd, character: Character, name: str) -> dict:
+def _usable(srd: Srd, character: Character, name: str) -> dict[str, Any]:
     found = [
         f for f in features(srd, character.class_, character.level) if f["name"] == name
     ]
     if name not in USABLE_FEATURES or not found:
         raise RulesError(f"{character.name} has no usable feature {name!r}")
-    return found[0]
+    feature: dict[str, Any] = found[0]
+    return feature
 
 
 def _spend_use(character: Character, name: str) -> Character:
@@ -384,7 +440,9 @@ def _spend_use(character: Character, name: str) -> Character:
     return replace(character, uses={**character.uses, name: character.uses[name] - 1})
 
 
-def _preserve_life(feature, user: Character, target: Character | None):
+def _preserve_life(
+    feature: dict[str, Any], user: Character, target: Character | None
+) -> tuple[Character, Character | None, FeatureUse]:
     """Heals up to `heal_per_level` a level, never above half the receiver's maximum."""
     receiver = target or user
     if receiver.status == DEAD:
@@ -399,7 +457,11 @@ def _preserve_life(feature, user: Character, target: Character | None):
 
 
 def use_feature(
-    srd, character, name, rng, target=None
+    srd: Srd,
+    character: Character,
+    name: str,
+    rng: Random,
+    target: Character | None = None,
 ) -> tuple[Character, Character | None, FeatureUse]:
     """The user after the use, the healed target when it is another character, and what
     happened. Preserve Life without a `target` heals the user."""
@@ -416,10 +478,11 @@ def use_feature(
 
 def _caster_ability(srd: Srd, character: Character) -> str:
     caster = srd.classes[character.class_].get("spellcasting")
-    return caster["ability"] if caster else "int"
+    ability: str = caster["ability"] if caster else "int"
+    return ability
 
 
-def _spend_slot(character: Character, spell: dict, slot: int) -> list[int]:
+def _spend_slot(character: Character, spell: dict[str, Any], slot: int) -> list[int]:
     if slot < spell["level"] or slot > len(character.slots):
         raise RulesError(
             f"slot level {slot} cannot cast a level {spell['level']} spell"
@@ -431,7 +494,7 @@ def _spend_slot(character: Character, spell: dict, slot: int) -> list[int]:
     return slots
 
 
-def _effect_dice(spell: dict, key: str, level: int, slot: int) -> Dice:
+def _effect_dice(spell: dict[str, Any], key: str, level: int, slot: int) -> Dice:
     dice = parse(spell[key])
     scaling = spell.get("cantrip_scaling", {})
     reached = [int(at) for at in scaling if int(at) <= level]
@@ -445,17 +508,29 @@ def _effect_dice(spell: dict, key: str, level: int, slot: int) -> Dice:
     return dice
 
 
-def _projectiles(spell: dict, slot: int) -> int:
+def _projectiles(spell: dict[str, Any], slot: int) -> int:
     extra = spell.get("upcast_projectiles", 0) * max(0, slot - spell["level"])
-    return spell.get("projectiles", 1) + extra
+    count: int = spell.get("projectiles", 1) + extra
+    return count
 
 
-def _roll_effect(srd, character, spell, key, slot, ac, rng, mode):
+def _roll_effect(
+    srd: Srd,
+    character: Character,
+    spell: dict[str, Any],
+    key: str,
+    slot: int,
+    ac: int | None,
+    rng: Random,
+    mode: str,
+) -> tuple[tuple[Attack, ...], tuple[int, ...], int]:
     dice = _effect_dice(spell, key, character.level, slot)
     bonus = proficiency(srd, character) + modifier(
         character.abilities[_caster_ability(srd, character)]
     )
-    attacks, rolls, total = [], [], 0
+    attacks: list[Attack] = []
+    rolls: list[int] = []
+    total = 0
     for _ in range(_projectiles(spell, slot)):
         crit = False
         if "attack" in spell:
@@ -475,7 +550,7 @@ def _roll_effect(srd, character, spell, key, slot, ac, rng, mode):
 
 
 def _spell_bonus(
-    srd: Srd, character: Character, spell: dict, key: str, slot: int
+    srd: Srd, character: Character, spell: dict[str, Any], key: str, slot: int
 ) -> int:
     bonus = 0
     if spell.get("adds_modifier"):
@@ -489,7 +564,13 @@ def _spell_bonus(
 
 
 def cast(
-    srd, character, spell_name, rng, ac=None, slot=None, mode="normal"
+    srd: Srd,
+    character: Character,
+    spell_name: str,
+    rng: Random,
+    ac: int | None = None,
+    slot: int | None = None,
+    mode: str = "normal",
 ) -> tuple[Character, Cast]:
     if spell_name not in character.spells:
         raise RulesError(f"{character.name} does not know {spell_name}")
@@ -508,7 +589,9 @@ def cast(
             + modifier(character.abilities[_caster_ability(srd, character)])
         )
     key = next((k for k in EFFECTS if k in spell), None)
-    attacks, rolls, total = (), (), 0
+    attacks: tuple[Attack, ...] = ()
+    rolls: tuple[int, ...] = ()
+    total = 0
     if key:
         attacks, rolls, total = _roll_effect(
             srd, character, spell, key, slot, ac, rng, mode
@@ -525,7 +608,9 @@ def _require_resting(character: Character) -> None:
         raise RulesError(f"{character.name} cannot rest while {character.status}")
 
 
-def _arcane_recovery(srd: Srd, character: Character) -> tuple[list[int], dict]:
+def _arcane_recovery(
+    srd: Srd, character: Character
+) -> tuple[list[int], dict[str, int]]:
     feature = next(
         (
             f
@@ -550,7 +635,7 @@ def _arcane_recovery(srd: Srd, character: Character) -> tuple[list[int], dict]:
     }
 
 
-def _short_uses(srd: Srd, character: Character, uses: dict) -> dict:
+def _short_uses(srd: Srd, character: Character, uses: dict[str, int]) -> dict[str, int]:
     refreshed = {
         f["name"]: f["uses"]
         for f in features(srd, character.class_, character.level)
@@ -559,7 +644,9 @@ def _short_uses(srd: Srd, character: Character, uses: dict) -> dict:
     return {**uses, **refreshed}
 
 
-def short_rest(srd, character, rng, spend=0) -> tuple[Character, Rest]:
+def short_rest(
+    srd: Srd, character: Character, rng: Random, spend: int = 0
+) -> tuple[Character, Rest]:
     _require_resting(character)
     if spend < 0:
         raise RulesError("spend must be zero or more hit dice")
@@ -599,7 +686,7 @@ def level_for(srd: Srd, xp: int) -> int:
     return sum(xp >= threshold for threshold in srd.xp["thresholds"])
 
 
-def _improve(srd: Srd, character: Character) -> dict:
+def _improve(srd: Srd, character: Character) -> dict[str, int]:
     scores = dict(character.abilities)
     points = ASI_POINTS
     for key in srd.classes[character.class_]["abilities"]:

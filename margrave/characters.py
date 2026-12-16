@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from dataclasses import asdict, dataclass
+from typing import Any
 
 from margrave.srd import Srd
 
@@ -45,17 +46,17 @@ class Character:
     name: str
     race: str
     class_: str
-    abilities: dict
+    abilities: dict[str, int]
     hp: int
     hp_max: int
     ac: int
     hit_dice: int
-    gear: dict
+    gear: dict[str, int]
     money: int
-    slots: list
-    slots_max: list
-    spells: list
-    uses: dict
+    slots: list[int]
+    slots_max: list[int]
+    spells: list[str]
+    uses: dict[str, int]
     level: int = 1
     xp: int = 0
     status: str = ALIVE
@@ -64,14 +65,14 @@ class Character:
     expedition: str | None = None
     hirer: str | None = None
 
-    def item(self) -> dict:
+    def item(self) -> dict[str, Any]:
         """The sheet as the JSON object a repository stores."""
         data = asdict(self)
         data["class"] = data.pop("class_")
         return data
 
     @classmethod
-    def from_item(cls, item: dict) -> "Character":
+    def from_item(cls, item: dict[str, Any]) -> "Character":
         """The sheet `item` holds, sharing nothing with it."""
         data = deepcopy(item)
         data["class_"] = data.pop("class")
@@ -82,11 +83,11 @@ def shares(character: Character) -> int:
     return PLAYER_SHARES if character.hirer is None else HIRELING_SHARES
 
 
-def features(srd: Srd, class_: str, level: int) -> list[dict]:
+def features(srd: Srd, class_: str, level: int) -> list[dict[str, Any]]:
     return [f for f in srd.classes[class_]["features"] if f["level"] <= level]
 
 
-def uses_max(srd: Srd, class_: str, level: int) -> dict:
+def uses_max(srd: Srd, class_: str, level: int) -> dict[str, int]:
     return {f["name"]: f["uses"] for f in features(srd, class_, level) if "uses" in f}
 
 
@@ -100,12 +101,14 @@ def spells_known(srd: Srd, class_: str, level: int) -> list[str]:
     return list(caster["spells"][level - 1]) if caster else []
 
 
-def armor_class(srd: Srd, class_: str, level: int, abilities: dict, gear: dict) -> int:
+def armor_class(
+    srd: Srd, class_: str, level: int, abilities: dict[str, int], gear: dict[str, int]
+) -> int:
     worn = [
         srd.equipment["armor"][name] for name in gear if name in srd.equipment["armor"]
     ]
     body = [a for a in worn if a["category"] != "shield"]
-    shield = sum(a["ac_bonus"] for a in worn if a["category"] == "shield")
+    shield: int = sum(a["ac_bonus"] for a in worn if a["category"] == "shield")
     dex = modifier(abilities["dex"])
     if not body:
         return 10 + dex + shield
@@ -113,10 +116,11 @@ def armor_class(srd: Srd, class_: str, level: int, abilities: dict, gear: dict) 
     cap = armor["dex_cap"]
     bonus = (dex if cap is None else min(dex, cap)) if armor["dex"] else 0
     style = sum(f.get("ac_bonus", 0) for f in features(srd, class_, level))
-    return armor["ac"] + bonus + shield + style
+    total: int = armor["ac"] + bonus + shield + style
+    return total
 
 
-def _racial_cantrips(srd: Srd, race: dict, known: list[str]) -> list[str]:
+def _racial_cantrips(srd: Srd, race: dict[str, Any], known: list[str]) -> list[str]:
     pool = [
         name
         for name, spell in srd.spells.items()
@@ -125,7 +129,9 @@ def _racial_cantrips(srd: Srd, race: dict, known: list[str]) -> list[str]:
     return pool[: race.get("wizard_cantrips", 0)]
 
 
-def _abilities(srd: Srd, race: dict, class_: dict) -> dict:
+def _abilities(
+    srd: Srd, race: dict[str, Any], class_: dict[str, Any]
+) -> dict[str, int]:
     scores = dict(zip(class_["abilities"], STANDARD_ARRAY, strict=True))
     return {key: score + race["abilities"].get(key, 0) for key, score in scores.items()}
 

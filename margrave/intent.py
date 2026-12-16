@@ -15,7 +15,7 @@ FILLER = frozenset({"to", "toward", "towards", "the", "back", "now"})
 WORDS = re.compile(r"[a-z']+")
 
 
-def move_intent(text: str, here: tuple) -> tuple[str, ...] | None:
+def move_intent(text: str, here: hexmap.Hex) -> tuple[str, ...] | None:
     """One heading to move by, two when the line names due north or south, None when the
     line is not a plain travel order."""
     words = [
@@ -35,7 +35,7 @@ def move_intent(text: str, here: tuple) -> tuple[str, ...] | None:
     return (found,) if found else None
 
 
-def _homeward(here: tuple) -> tuple[str, ...] | None:
+def _homeward(here: hexmap.Hex) -> tuple[str, ...] | None:
     if here == hexmap.TOWN_HEX:
         return None
     return (hexmap.direction(here, hexmap.TOWN_HEX),)

@@ -2,6 +2,7 @@
 
 import hashlib
 from dataclasses import dataclass
+from typing import Any
 
 from margrave import hexmap
 
@@ -53,7 +54,7 @@ def site(seed: int, q: int, r: int) -> Site | None:
     )
 
 
-def cleared(item: dict | None) -> bool:
+def cleared(item: dict[str, Any] | None) -> bool:
     """Whether a stored hex item holds a site walked to its end; None is an unseen hex."""
     return item is not None and item["stage"] >= len(KINDS)
 

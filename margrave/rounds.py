@@ -12,7 +12,7 @@ nothing.
 
 from dataclasses import replace
 from random import Random
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from margrave import actions, rules
 from margrave.actions import BONUSED, TURN, Call
@@ -22,7 +22,7 @@ from margrave.table import Table, srd
 
 class Act(NamedTuple):
     tool: str
-    args: dict
+    args: dict[str, Any]
 
 
 def weapons(character: Character) -> list[str]:
@@ -135,36 +135,41 @@ def begin_free(board: Table, speakers: frozenset[str]) -> Played:
     return board, saved
 
 
-def _chosen(name: str, args: dict) -> bool:
+def _chosen(name: str, args: dict[str, Any]) -> bool:
     """Whether the call is something its character does of its own accord."""
     if name == "check":
         return not actions.is_save(args)
     return name not in (MOVE, *INFLICTED)
 
 
-def free_call(board: Table, name: str, args: dict, speakers: frozenset[str]) -> Played:
+def free_call(
+    board: Table, name: str, args: dict[str, Any], speakers: frozenset[str]
+) -> Played:
     """One of the GM's calls, last in the list. The first a living speaker's character
     chooses opens their turn: a second turn closes the round first, and their dying
     hirelings save. While foes stand the turn is spent as soon as the call works."""
     handle = actions.handle_of(board, args)
-    opens = (
-        handle in speakers
+    opener = (
+        handle
+        if handle is not None
+        and handle in speakers
         and board.pcs[handle].status == ALIVE
         and not board.acted.get((handle, DID))
         and _chosen(name, args)
+        else None
     )
     calls: list[Call] = []
-    if opens:
-        board, calls = _open_turn(board, handle, name, args)
+    if opener is not None:
+        board, calls = _open_turn(board, opener, name, args)
     fighting = bool(board.expedition.foes)
     board, made = actions.call(board, name, args)
-    if opens and fighting and made.ok:
-        board = _marked(board, (f"{TURN}{handle}",))
-        board = replace(board, acted={**board.acted, (handle, DID): 1})
+    if opener is not None and fighting and made.ok:
+        board = _marked(board, (f"{TURN}{opener}",))
+        board = replace(board, acted={**board.acted, (opener, DID): 1})
     return board, [*calls, made]
 
 
-def _open_turn(board: Table, handle: str, name: str, args: dict) -> Played:
+def _open_turn(board: Table, handle: str, name: str, args: dict[str, Any]) -> Played:
     new_round = bool(board.expedition.foes) and handle in had_turn(board)
     if not actions.call(_probe(board, handle, new_round), name, args)[1].ok:
         return board, []
@@ -354,7 +359,7 @@ def _rest(board: Table, handle: str, act: Act) -> Played:
     return board, calls
 
 
-def _hireling_rest(act: Act, key: str, character: Character) -> dict:
+def _hireling_rest(act: Act, key: str, character: Character) -> dict[str, Any]:
     if act.tool == "long_rest":
         return {"pc": key}
     return {"pc": key, "hit_dice": hit_dice_to_spend(character)}

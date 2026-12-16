@@ -213,7 +213,7 @@ class WestMarches:
             return step
         campaign = campaign_store(session.store).campaign_at(session.pk)
         exp = gm.active(session.store, campaign) if campaign else None
-        if exp is None:
+        if campaign is None or exp is None:
             return _no_expedition(session, campaign, actions, step)
         party_actions = [h for h in actions if _sender_handle(session, h) in exp.party]
         outsiders = [h for h in actions if h not in party_actions]

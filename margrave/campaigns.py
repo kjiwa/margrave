@@ -5,12 +5,13 @@ from dataclasses import replace
 
 from margrave.characters import Character
 from margrave.expedition import ACTIVE, DONE, Expedition
+from margrave.hexmap import Hex
 from margrave.repository import Repository
 
 __all__ = ["create_expedition", "open_expedition", "save_expedition"]
 
 
-def open_targets(repo: Repository, campaign: str) -> set[tuple]:
+def open_targets(repo: Repository, campaign: str) -> set[Hex]:
     """The target hexes of the proposed and active expeditions."""
     return {
         e.target

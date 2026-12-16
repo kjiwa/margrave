@@ -11,8 +11,9 @@ from typing import NamedTuple
 from camosur.brain import LOG, budget, guard, llm, outbox
 from camosur.brain.commands.registry import CommandError
 from camosur.brain.limits import screen_reason
-from camosur.brain.lines import HUMAN_KINDS, nick_of, nicks_in, sk_of
+from camosur.brain.lines import HUMAN_KINDS, nicks_in, sk_of
 from camosur.brain.store import LockBusy, Store
+from camosur.brain.transport import display_name as nick_of
 from camosur.brain.turn import reply as shared
 from camosur.brain.turn import signoff
 from camosur.brain.turn.marks import mark_answered
@@ -373,7 +374,7 @@ def turn(session: Session, heard: list[Heard], step: int = 0) -> int:
     gs = campaign_store(store)
     campaign = gs.campaign_at(session.pk)
     exp = active(store, campaign) if campaign else None
-    if exp is None or speaking_route(session.app.config) is None:
+    if campaign is None or exp is None or speaking_route(session.app.config) is None:
         LOG.info("west_marches turn result=idle")
         return step
     at = table.load(
@@ -609,6 +610,7 @@ def open_scene(session: Session, exp: Expedition, step: int = 0) -> int:
         places=_places(at),
         epithets=_epithets(at),
     )
+    lines: list[outbox.Line]
     if reply.filtered:
         lines, outcome, reason = [], "filtered", shared.FILTER_REASON
     else:
@@ -684,6 +686,7 @@ def _story(
     facts: Facts,
     redraft: bool,
 ) -> tuple[list[outbox.Line], str]:
+    lines: list[outbox.Line]
     if played.filtered:
         lines, outcome, reason = [], "filtered", shared.FILTER_REASON
     elif played.text:

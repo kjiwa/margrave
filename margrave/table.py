@@ -4,10 +4,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cache
 from random import Random
+from typing import Any
 
 from margrave import campaigns, expedition, journal, loot, town
 from margrave.characters import DEAD, Character
 from margrave.expedition import Expedition
+from margrave.hexmap import Hex
 from margrave.repository import Repository
 from margrave.srd import SRD_DIR, Srd
 from margrave.text import TextPolicy
@@ -38,10 +40,10 @@ class Table:
     now: float
     expedition: Expedition
     pcs: dict[str, Character]
-    hexes: dict[tuple, dict]
+    hexes: dict[Hex, dict[str, Any]]
     actors: frozenset[str]
     policy: TextPolicy
-    touched: frozenset[tuple] = frozenset()
+    touched: frozenset[Hex] = frozenset()
     ending: bool = False
     moved: bool = False
     death_saved: frozenset[str] = frozenset()
@@ -144,12 +146,15 @@ def contracts(repo: Repository, campaign: str) -> list[town.Contract]:
     )
 
 
-def _returned(exp: Expedition, pcs: dict[str, Character]) -> tuple:
+def _returned(
+    exp: Expedition, pcs: dict[str, Character]
+) -> tuple[Expedition, dict[str, Character]]:
     """The finished expedition and its party home. A contract is completed, and its bounty
     paid, only when a player comes home alive."""
     survived = any(c.status != DEAD and c.hirer is None for c in pcs.values())
     if not (exp.done and survived):
         return replace(exp, done=False), expedition.returned(srd(), exp, pcs)
+    assert exp.target is not None  # only reaching the target sets `done`
     paid = town.bounty(srd(), exp.target)
     exp = expedition.add_xp(exp, paid.xp)
     back = expedition.returned(srd(), exp, pcs)

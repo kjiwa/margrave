@@ -2,7 +2,9 @@
 
 import hashlib
 import re
+from collections.abc import Mapping
 from math import sqrt
+from typing import Any
 
 TERRAIN = "PFHMSW"
 TERRAIN_NAMES = {
@@ -37,7 +39,8 @@ HEADINGS = {
     "se": "se",
     "southeast": "se",
 }
-TOWN_HEX = (0, 0)
+Hex = tuple[int, int]
+TOWN_HEX: Hex = (0, 0)
 RING_TIERS = ((2, 1), (4, 2))
 DEEP_TIER = 3
 
@@ -46,9 +49,10 @@ class HexError(ValueError):
     pass
 
 
-def distance(a: tuple, b: tuple = TOWN_HEX) -> int:
+def distance(a: Hex, b: Hex = TOWN_HEX) -> int:
     dq, dr = a[0] - b[0], a[1] - b[1]
-    return (abs(dq) + abs(dq + dr) + abs(dr)) // 2
+    steps: int = (abs(dq) + abs(dq + dr) + abs(dr)) // 2
+    return steps
 
 
 def max_cr(ring: int) -> int:
@@ -66,26 +70,26 @@ def heading(word: str) -> str | None:
     return HEADINGS.get(re.sub(r"[\s-]+", "", word.lower()))
 
 
-def neighbours(q: int, r: int) -> dict:
+def neighbours(q: int, r: int) -> dict[str, Hex]:
     return {name: (q + dq, r + dr) for name, (dq, dr) in DIRECTIONS.items()}
 
 
-def _plane(q: int, r: int) -> tuple:
+def _plane(q: int, r: int) -> tuple[float, float]:
     return sqrt(3) * (q + r / 2), 1.5 * r
 
 
-def direction(origin: tuple, target: tuple) -> str:
+def direction(origin: Hex, target: Hex) -> str:
     """The compass name of the hex direction closest to the line from origin to target."""
     x, y = _plane(target[0] - origin[0], target[1] - origin[1])
 
-    def alignment(name):
+    def alignment(name: str) -> float:
         dx, dy = _plane(*DIRECTIONS[name])
         return dx * x + dy * y
 
     return max(DIRECTIONS, key=alignment)
 
 
-def bearing(target: tuple, origin: tuple = TOWN_HEX) -> str:
+def bearing(target: Hex, origin: Hex = TOWN_HEX) -> str:
     """How far and which way `target` lies from `origin`."""
     n = distance(target, origin)
     if n == 0:
@@ -93,7 +97,7 @@ def bearing(target: tuple, origin: tuple = TOWN_HEX) -> str:
     return f"{n} {'hex' if n == 1 else 'hexes'} {direction(origin, target)}"
 
 
-def way_home(here: tuple) -> str:
+def way_home(here: Hex) -> str:
     """Where town lies from `here`, a hex other than the town."""
     return f"town {bearing(TOWN_HEX, here)}"
 
@@ -115,7 +119,7 @@ def feature(seed: int, q: int, r: int) -> str | None:
     return FEATURES[digest[2] % len(FEATURES)]
 
 
-def _neighbour_label(discovered: dict, coord: tuple[int, int]) -> str:
+def _neighbour_label(discovered: Mapping[Hex, dict[str, Any]], coord: Hex) -> str:
     if coord == TOWN_HEX:
         return "town"
     if coord in discovered:
@@ -128,7 +132,7 @@ def explored(count: int) -> str:
 
 
 def summary(
-    discovered: dict, here: tuple[int, int] | None, town_name: str = "town"
+    discovered: Mapping[Hex, dict[str, Any]], here: Hex | None, town_name: str = "town"
 ) -> list[str]:
     """Font-free two-line map summary around `here` (or town when not on expedition)."""
     tally = explored(len(discovered))
@@ -150,7 +154,7 @@ def summary(
     return [head, f"Around: {around} (- unexplored)"]
 
 
-def hex_item(seed: int, q: int, r: int, date: str, expedition: str) -> dict:
+def hex_item(seed: int, q: int, r: int, date: str, expedition: str) -> dict[str, Any]:
     return {
         "q": q,
         "r": r,

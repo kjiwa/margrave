@@ -154,6 +154,7 @@ def _attacks(exp: Expedition) -> list[str]:
 
 
 def _heading(exp: Expedition) -> str:
+    assert exp.target is not None  # asked only of an expedition with a target
     return typed_as("go", "", hexmap.direction(exp.hex, exp.target))
 
 
@@ -254,6 +255,7 @@ def after_turn(store: Store, board: Table, handle: str, offline: bool) -> str:
     if not board.ending:
         return next_step(store, board.campaign, handle, offline)
     ended = campaign_store(store).expedition(board.campaign, board.expedition.id)
+    assert ended is not None  # the turn that ended it saved it
     return expedition.summary(srd(), ended)
 
 
@@ -295,10 +297,11 @@ def target_line(gs: CampaignStore, campaign: str, exp: Expedition) -> str | None
     q, r = exp.target
     item = gs.hexes(campaign).get(exp.target)
     stage = item["stage"] if item else 0
-    name = sites.site(gs.campaign(campaign)["seed"], q, r).name
+    site = sites.site(gs.campaign(campaign)["seed"], q, r)
+    assert site is not None  # a contract's target is a hex with a site
     paid = town.bounty(srd(), exp.target)
     return (
-        f"Target: {name} at {q},{r}, {hexmap.bearing(exp.target, exp.hex)}, "
+        f"Target: {site.name} at {q},{r}, {hexmap.bearing(exp.target, exp.hex)}, "
         f"stage {stage}/{len(sites.KINDS)}, {town.bounty_text(paid)}."
     )
 
@@ -329,6 +332,7 @@ def _last_expedition(
     if not done:
         return None
     last = max(done, key=_id)
+    assert last.ended is not None  # every way to `DONE` sets it
     returned = datetime.fromtimestamp(last.ended, config.zone).strftime("%Y-%m-%d")
     return (
         f"Your last expedition: {expedition.summary(srd(), last)} Returned {returned}."

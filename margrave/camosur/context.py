@@ -190,10 +190,9 @@ def _contract(table: Table) -> str:
     if exp.target is None:
         return ""
     q, r = exp.target
-    name = sites.site(table.seed, q, r).name
-    return (
-        f"Contract target: {name} at {q},{r}, {town.terms(srd(), exp.target, exp.hex)}."
-    )
+    site = sites.site(table.seed, q, r)
+    assert site is not None  # a contract's target is a hex with a site
+    return f"Contract target: {site.name} at {q},{r}, {town.terms(srd(), exp.target, exp.hex)}."
 
 
 def _hex(table: Table, at: tuple) -> str:

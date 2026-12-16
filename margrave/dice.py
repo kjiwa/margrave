@@ -16,7 +16,8 @@ class DiceError(ValueError):
 
 
 class Dice(NamedTuple):
-    count: int
+    # The field name is the API; it shadows `tuple.count`, which nothing calls.
+    count: int  # type: ignore[assignment]
     sides: int
     bonus: int
 

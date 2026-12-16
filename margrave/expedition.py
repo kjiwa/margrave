@@ -1,10 +1,12 @@
 """Expeditions: a party's proposal, start, log and return, as pure transitions."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
+from typing import Any
 
 from margrave import characters, rules, town
 from margrave.characters import ALIVE, Character
+from margrave.hexmap import Hex
 from margrave.srd import Srd
 from margrave.text import TextPolicy
 
@@ -45,26 +47,28 @@ class Expedition:
 
     id: str
     leader: str
-    party: tuple
+    party: tuple[str, ...]
     goal: str
     status: str = PROPOSED
-    hex: tuple = (0, 0)
+    hex: Hex = (0, 0)
     started: float | None = None
     ended: float | None = None
-    log: tuple = ()
+    log: tuple[str, ...] = ()
     xp: int = 0
-    foes: tuple = ()
+    foes: tuple[dict[str, Any], ...] = ()
     loots: int = 0
-    spent: tuple = ()
-    target: tuple | None = None
+    spent: tuple[str, ...] = ()
+    target: Hex | None = None
     done: bool = False
-    hirelings: dict = field(default_factory=dict)
-    departed: dict = field(default_factory=dict)  # kept for `forget` to find the names
-    camped: tuple = ()  # who has had a long rest on this expedition
+    hirelings: dict[str, Any] = field(default_factory=dict)
+    departed: dict[str, Any] = field(
+        default_factory=dict
+    )  # kept for `forget` to find the names
+    camped: tuple[str, ...] = ()  # who has had a long rest on this expedition
     last_turn: float | None = None
     paused: bool = False  # the budget closed the table; ends at the next party turn
 
-    def item(self) -> dict:
+    def item(self) -> dict[str, Any]:
         """The expedition as a JSON object, for a repository to store."""
         data = asdict(self)
         for key in TUPLE_FIELDS:
@@ -73,7 +77,7 @@ class Expedition:
         return data
 
     @classmethod
-    def from_item(cls, item: dict) -> "Expedition":
+    def from_item(cls, item: dict[str, Any]) -> "Expedition":
         """The expedition `item` holds."""
         data = dict(item)
         for key in TUPLE_FIELDS:
@@ -82,7 +86,9 @@ class Expedition:
         return cls(**data)
 
 
-def _require_free(handle: str, others, name: str | None = None) -> None:
+def _require_free(
+    handle: str, others: Iterable[Expedition], name: str | None = None
+) -> None:
     for e in others:
         if e.status != DONE and handle in e.party:
             raise ExpeditionError(f"{name or handle} is already in expedition {e.id}")
@@ -102,8 +108,8 @@ def propose(
     id_: str,
     leader: str,
     goal: str,
-    others,
-    target: tuple | None = None,
+    others: Iterable[Expedition],
+    target: Hex | None = None,
     name: str | None = None,
     *,
     policy: TextPolicy,
@@ -125,11 +131,13 @@ def propose(
     return Expedition(id_, leader, (leader,), goal, target=target)
 
 
-def _taken(name: str, taken) -> bool:
+def _taken(name: str, taken: Iterable[str]) -> bool:
     return name.casefold() in {n.casefold() for n in taken}
 
 
-def join(exp: Expedition, handle: str, others, name: str | None = None) -> Expedition:
+def join(
+    exp: Expedition, handle: str, others: Iterable[Expedition], name: str | None = None
+) -> Expedition:
     """The proposed expedition with `handle` added to its party.
 
     `others` are the campaign's other expeditions and `name` is the character's name.
@@ -201,10 +209,11 @@ def with_sheets(exp: Expedition, pcs: Mapping[str, Character]) -> Expedition:
     return replace(exp, hirelings={**exp.hirelings, **sheets})
 
 
-def hire(exp: Expedition, sheet: Character, taken: set) -> Expedition:
+def hire(exp: Expedition, sheet: Character, taken: set[str]) -> Expedition:
     """The proposed expedition with the hireling added; `taken` holds the names and
     handles in use."""
     _require_status(exp, PROPOSED)
+    assert sheet.hirer is not None
     if len(hired_by(exp, sheet.hirer)) >= MAX_HIRELINGS:
         raise ExpeditionError(f"{sheet.hirer} can hire at most {MAX_HIRELINGS}")
     if _taken(sheet.name, taken):
@@ -229,7 +238,9 @@ def _require_ready(handle: str, character: Character | None) -> None:
         raise ExpeditionError(f"{handle} is not alive and in town")
 
 
-def start(exp: Expedition, pcs: Mapping, now: float) -> tuple:
+def start(
+    exp: Expedition, pcs: Mapping[str, Character], now: float
+) -> tuple[Expedition, dict[str, Character]]:
     """The expedition made active at `now`, and its party's characters marked as away
     on it, keyed by handle.
 
@@ -251,12 +262,15 @@ def end(exp: Expedition, now: float) -> Expedition:
 
 def idle_since(exp: Expedition) -> float:
     """When an expedition that has started last saw a party turn, or started."""
-    return exp.last_turn or exp.started
+    since = exp.last_turn or exp.started
+    assert since is not None
+    return since
 
 
-def idle_limit(meta: Mapping) -> int:
+def idle_limit(meta: Mapping[str, Any]) -> int:
     """The seconds a campaign's expedition may go without a turn, from its META."""
-    return meta.get("idle_s", DEFAULT_IDLE_S)
+    seconds: int = meta.get("idle_s", DEFAULT_IDLE_S)
+    return seconds
 
 
 def idle_text(seconds: int) -> str:
@@ -281,7 +295,9 @@ def add_log(exp: Expedition, line: str) -> Expedition:
     return replace(exp, log=(exp.log + (line,))[-LOG_MAX:])
 
 
-def returned(srd: Srd, exp: Expedition, pcs: Mapping) -> dict:
+def returned(
+    srd: Srd, exp: Expedition, pcs: Mapping[str, Character]
+) -> dict[str, Character]:
     """The party back in town; the expedition's xp splits by shares among the living.
     A hireling's share is not paid out."""
     _require_status(exp, DONE)
@@ -303,6 +319,7 @@ def outcome(srd: Srd, exp: Expedition) -> str:
     text = f"{size} in the party, {len(exp.log)} log entries, {exp.xp} xp."
     if not exp.done:
         return text
+    assert exp.target is not None  # only reaching the target sets `done`
     paid = town.bounty(srd, exp.target)
     return f"{text} Contract completed: the bounty paid {paid.xp} xp and {paid.cp} cp."
 

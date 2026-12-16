@@ -72,7 +72,8 @@ def _handler(build: Builder, in_town: InTown | None) -> Callable[..., list[str]]
             return in_town(ctx)
         return _play(ctx, build, " ".join(w for w in words if w))
 
-    run.build = build
+    # A function attribute, which mypy does not model; `typed.parse` reads it.
+    run.build = build  # type: ignore[attr-defined]
     return run
 
 
