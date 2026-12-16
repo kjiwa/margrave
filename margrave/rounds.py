@@ -328,9 +328,13 @@ def _foes_attack(board: Table) -> Played:
 
 def _sneaks(board: Table, key: str, character: Character, weapon: str) -> bool:
     """A rogue's Sneak Attack, which needs an ally standing by to distract the foe."""
-    data = bundled().equipment["weapons"][weapon]
+    known = {
+        name.casefold(): data for name, data in bundled().equipment["weapons"].items()
+    }
+    data = known.get(weapon.casefold())
     return (
-        rules.has_sneak_attack(bundled(), character)
+        data is not None
+        and rules.has_sneak_attack(bundled(), character)
         and (SNEAK_PROPERTY in data["properties"] or data["kind"] == SNEAK_KIND)
         and any(k != key and c.status == ALIVE for k, c in board.pcs.items())
     )
