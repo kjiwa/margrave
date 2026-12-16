@@ -1,5 +1,5 @@
-"""What the host decides about a player's words: whether they name someone, and how a
-command is typed."""
+"""What a host decides about the words players type: which name someone, and how a
+command is spelled."""
 
 from collections.abc import Callable
 from typing import NamedTuple
@@ -16,17 +16,17 @@ def _words(noun: str, verb: str = "", *values: object) -> str:
 
 
 class TextPolicy(NamedTuple):
-    """The host's rules for a player's words. `names_someone(text)` is true when `text`
-    carries a personal identifier, which keeps it out of what the game stores; by
-    default nothing does. `command(noun, verb, *values)` is the command as a player
-    types it, for messages that tell a player what to type; by default its words,
-    joined by spaces.
-    """
+    """The host's rules for a player's words, passed to any function that stores or
+    echoes them."""
 
     names_someone: Callable[[str], bool] = _names_no_one
+    """True when the text carries a personal identifier, which keeps it out of what is
+    stored. By default nothing does."""
     command: Callable[..., str] = _words
+    """`command(noun, verb, *values)` is the command as a player types it, for messages
+    that tell a player what to type. By default its non-empty words joined by spaces."""
 
 
 def printable(text: str) -> bool:
-    """Whether every character of `text` is printable ASCII."""
+    """Whether every character of `text` is printable ASCII (space to `~`)."""
     return all(" " <= c <= "~" for c in text)

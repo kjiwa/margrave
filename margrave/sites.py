@@ -52,11 +52,17 @@ class SiteError(ValueError):
 
 @dataclass(frozen=True)
 class Site:
+    """The site a feature hex holds."""
+
     name: str
+    """Its name, such as `Hollow Cave`."""
     stages: tuple[str, str, str]
+    """The scene of each stage in `KINDS`."""
 
 
 def site(seed: int, q: int, r: int) -> Site | None:
+    """The site at the hex `(q, r)` of the map `seed` makes, or None when the hex has no
+    feature."""
     kind = hexmap.feature(seed, q, r)
     if kind is None:
         return None

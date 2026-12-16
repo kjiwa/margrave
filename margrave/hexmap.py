@@ -64,10 +64,11 @@ DEEP_TIER = 3
 
 
 class HexError(ValueError):
-    pass
+    """A hex question the map cannot answer."""
 
 
 def distance(a: Hex, b: Hex = TOWN_HEX) -> int:
+    """The steps between two hexes; from the town, the ring a hex lies in."""
     dq, dr = a[0] - b[0], a[1] - b[1]
     steps: int = (abs(dq) + abs(dq + dr) + abs(dr)) // 2
     return steps
@@ -89,6 +90,7 @@ def heading(word: str) -> str | None:
 
 
 def neighbours(q: int, r: int) -> dict[str, Hex]:
+    """The six hexes around `(q, r)`, by the names in `DIRECTIONS`."""
     return {name: (q + dq, r + dr) for name, (dq, dr) in DIRECTIONS.items()}
 
 
@@ -146,13 +148,16 @@ def _neighbour_label(discovered: Mapping[Hex, dict[str, Any]], coord: Hex) -> st
 
 
 def explored(count: int) -> str:
+    """`count` hexes explored as a phrase, such as `1 hex explored`."""
     return f"{count} {'hex' if count == 1 else 'hexes'} explored"
 
 
 def summary(
     discovered: Mapping[Hex, dict[str, Any]], here: Hex | None, town_name: str = "town"
 ) -> list[str]:
-    """Font-free two-line map summary around `here` (or town when not on expedition)."""
+    """Two lines on the map around `here`, or around the town when `here` is None: where
+    the party stands and what lies in each direction. `town_name` is what the town is
+    called."""
     tally = explored(len(discovered))
     if here is None or here == TOWN_HEX:
         pos = TOWN_HEX
@@ -173,6 +178,9 @@ def summary(
 
 
 def hex_item(seed: int, q: int, r: int, date: str, expedition: str) -> dict[str, Any]:
+    """The item of the hex `(q, r)` as a repository stores it: its terrain and feature
+    from `seed`, the `date` it was found (`YYYY-MM-DD`) and the id of the `expedition`
+    that found it, with no notes and its site at stage 0."""
     return {
         "q": q,
         "r": r,

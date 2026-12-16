@@ -1,4 +1,5 @@
-"""Expeditions: a party's proposal, start, log and return, as pure transitions."""
+"""The record of an expedition: a party's proposal, start, log and return. A host changes
+one through `margrave.roster`."""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
@@ -40,39 +41,59 @@ TUPLE_FIELDS = ("party", "hex", "log", "foes", "spent", "target", "camped")
 
 
 class ExpeditionError(ValueError):
-    """An expedition does not allow the change asked of it."""
+    """An expedition cannot change as asked."""
 
 
 @dataclass(frozen=True)
 class Expedition:
-    """One expedition, immutable. `party` holds the players' handles, `status` is one of
-    `PROPOSED`, `ACTIVE` and `DONE`, `hex` is where the party stands, `target` the hex
-    of its contract if it has one, and `done` is set when that contract's site is
-    cleared. Times are seconds since the epoch.
-    """
+    """One expedition of a campaign, immutable. Times are seconds since the epoch."""
 
     id: str
+    """Four digits, numbered in order within the campaign; empty before it is stored."""
     leader: str
+    """The handle of the party's leader: whoever proposed it, until they leave."""
     party: tuple[str, ...]
+    """The handles of its players."""
     goal: str
+    """What the party set out to do: 1 to 100 printable ASCII characters."""
     status: str = PROPOSED
+    """One of `PROPOSED`, `ACTIVE` and `DONE`."""
     hex: Hex = (0, 0)
+    """Where the party stands; `(0, 0)` is the town."""
     started: float | None = None
+    """When it became active."""
     ended: float | None = None
+    """When it became done."""
     log: tuple[str, ...] = ()
+    """The public lines of the actions resolved, the last 60 and the newest last."""
     xp: int = 0
+    """The xp earned, split by shares among the living when the party comes home."""
     foes: tuple[dict[str, Any], ...] = ()
+    """The foes standing at the party's hex, each with an `id`, a `name`, `hp` and
+    `hp_max`."""
     loots: int = 0
+    """The searches left of what defeated foes dropped; the last foe of a fight earns
+    one."""
     spent: tuple[str, ...] = ()
+    """What the party has used up at this hex: a short rest for each player, a rolled
+    encounter, the guardians met and the marks of the current round. Cleared when the
+    party moves."""
     target: Hex | None = None
+    """The hex of the site the party's contract names, if it has one."""
     done: bool = False
+    """Set when the site at `target` is cleared."""
     hirelings: dict[str, Any] = field(default_factory=dict)
-    departed: dict[str, Any] = field(
-        default_factory=dict
-    )  # keeps the numbers of dismissed hirelings from being reused
-    camped: tuple[str, ...] = ()  # who has had a long rest on this expedition
+    """The hirelings' character items by their `hire:` keys."""
+    departed: dict[str, Any] = field(default_factory=dict)
+    """The items of hirelings dismissed or gone with a leaving hirer, which keeps their
+    keys from being reused."""
+    camped: tuple[str, ...] = ()
+    """The handles that have had a long rest on this expedition."""
     last_turn: float | None = None
-    paused: bool = False  # the budget closed the table; ends at the next party turn
+    """When the party last had a turn."""
+    paused: bool = False
+    """Set while the host has closed the table; cleared by the party's next resolved
+    action."""
 
     def item(self) -> dict[str, Any]:
         """The expedition as a JSON object, for a repository to store."""
@@ -206,6 +227,7 @@ def hired(exp: Expedition) -> list[Character]:
 
 
 def hirelings_of(exp: Expedition, hirers: frozenset[str]) -> frozenset[str]:
+    """The keys of the hirelings that any of the handles `hirers` hired."""
     return frozenset(k for k, v in exp.hirelings.items() if v["hirer"] in hirers)
 
 
@@ -274,12 +296,15 @@ def idle_since(exp: Expedition) -> float:
 
 
 def idle_limit(meta: Mapping[str, Any]) -> int:
-    """The seconds a campaign's expedition may go without a turn, from its META."""
+    """The seconds an expedition may go without a turn: `idle_s` in the campaign's item
+    `meta`, three hours when it has none."""
     seconds: int = meta.get("idle_s", DEFAULT_IDLE_S)
     return seconds
 
 
 def idle_text(seconds: int) -> str:
+    """A limit as a player reads it: whole hours as `3h`, otherwise whole minutes as
+    `90m`."""
     hours, rest = divmod(seconds, 3600)
     return f"{seconds // 60}m" if rest else f"{hours}h"
 
@@ -289,7 +314,7 @@ def timed_out(exp: Expedition, now: float, idle_s: int) -> bool:
 
 
 def pause(exp: Expedition) -> Expedition:
-    """An active expedition marked as waiting out a closed budget; others as they are."""
+    """An active expedition marked paused; any other as it is."""
     return replace(exp, paused=True) if exp.status == ACTIVE else exp
 
 
@@ -319,6 +344,8 @@ def returned(exp: Expedition, pcs: Mapping[str, Character]) -> dict[str, Charact
 
 
 def outcome(exp: Expedition) -> str:
+    """How the expedition went: the size of its party with hirelings, its log entries and
+    xp, and the bounty when its contract is done."""
     size = len(exp.party) + len(exp.hirelings)
     text = f"{size} in the party, {len(exp.log)} log entries, {exp.xp} xp."
     if not exp.done:
@@ -329,4 +356,5 @@ def outcome(exp: Expedition) -> str:
 
 
 def summary(exp: Expedition) -> str:
+    """The journal line that ends an expedition: its id, goal and `outcome`."""
     return f"Expedition {exp.id}: {exp.goal}. {outcome(exp)}"

@@ -14,7 +14,8 @@ __all__ = ["MemoryRepository"]
 
 class MemoryRepository(Repository):
     """A `margrave.repository.Repository` held in memory. Items go in and out as copies,
-    as they would through a database."""
+    as they would through a database. A write to a campaign it does not hold raises
+    `LookupError`."""
 
     def __init__(self) -> None:
         self._campaigns: dict[str, dict[str, Any]] = {}

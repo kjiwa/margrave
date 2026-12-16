@@ -1,4 +1,4 @@
-"""Foes fitted to a ring and a party by the SRD 5.2.1 XP budget."""
+"""Foes fitted to a ring and a party by the SRD 5.2.1 XP per character."""
 
 from fractions import Fraction
 from random import Random
@@ -20,10 +20,11 @@ def _within(srd: Srd, ring: int) -> dict[str, Any]:
 def foes(
     srd: Srd, ring: int, party: int, rng: Random, kind: str | None = None
 ) -> tuple[str, int]:
-    """A monster name and how many of it, spending the ring's budget for `party` characters
-    without going over (SRD 5.2.1 p.202: XP Budget per Character x characters), except that
-    a lone foe is fielded when even the cheapest eligible monster exceeds it. The ring's
-    tier stands for the party level. `kind` keeps a monster already chosen."""
+    """A monster name and how many of it, spending the ring's XP for `party` characters
+    without going over (SRD 5.2.1 p.202: the moderate XP per character times the
+    characters), except that a lone foe is fielded when even the cheapest eligible
+    monster exceeds it. The ring's tier stands for the party level. `kind` keeps a
+    monster already chosen."""
     party = max(1, party)
     level = hexmap.max_cr(ring)
     budget: int = srd.encounters["budget"][DIFFICULTY][level - 1] * party

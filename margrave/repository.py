@@ -1,4 +1,5 @@
-"""Where a campaign lives: the reads and writes the game's core needs, and no rule about them."""
+"""The port through which a host stores campaigns: the reads and writes the game needs,
+and no rule about them."""
 
 from contextlib import AbstractContextManager
 from typing import Any, Protocol
@@ -12,6 +13,10 @@ __all__ = ["Repository"]
 class Repository(Protocol):
     """Storage for campaigns, implemented by the host. Items are JSON objects; a campaign
     is addressed by name and a character by its player's handle.
+
+    How a campaign is created is the implementation's own business. The game needs its
+    item to hold `seed`, the integer that fixes its map, and may read `idle_s`, the
+    seconds an expedition may go without a turn.
     """
 
     def transaction(self) -> AbstractContextManager[None]:
@@ -20,8 +25,7 @@ class Repository(Protocol):
         ...
 
     def campaign(self, name: str) -> dict[str, Any]:
-        """The campaign's item, which holds its map `seed` and may hold `idle_s`; empty
-        when there is no such campaign."""
+        """The campaign's item; empty when there is no such campaign."""
         ...
 
     def campaign_pcs(self, campaign: str) -> dict[str, dict[str, Any]]:

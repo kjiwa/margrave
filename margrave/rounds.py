@@ -3,11 +3,17 @@
 A round ends once every living player has had a turn, or when one takes a second turn
 before then. Each hireling then heals a fallen member of the party if it can, else
 attacks the first standing foe with its weapon, and each foe makes its attacks on a
-living member picked at random. A command is a turn, and so is free text for which the
-GM plays something the speaker's own character chose to do: damage and saving throws
-are done to a character, and travel is movement. A death save is the turn of whoever
-rolls it, and saving again ends the round. A command that cannot be played changes
-nothing.
+living member picked at random.
+
+A player acts by command (`take_turn`) or by free text, which the game master answers
+with calls (`begin_free`, `free_call`, `end_free`, or `pass_by` when no one answers). A
+command is a turn, and so is free text for which the game master plays something the
+speaker's own character chose to do: damage and saving throws are done to a character,
+and travel is movement. A bonus action leaves the turn open. A death save is the turn of
+whoever rolls it, and saving again ends the round. A command that cannot be played
+changes nothing. Outside a fight there are no turns, only actions.
+
+Each function returns the next table and the calls it made.
 """
 
 from dataclasses import replace
@@ -33,8 +39,12 @@ __all__ = [
 
 
 class Act(NamedTuple):
+    """A command: the action a player asks for."""
+
     action: str
+    """The name of the action, one of `margrave.actions.SPECS`."""
     args: dict[str, Any]
+    """Its arguments, as `margrave.actions.call` takes them."""
 
 
 def weapons(character: Character) -> list[str]:
@@ -43,6 +53,8 @@ def weapons(character: Character) -> list[str]:
 
 
 def hit_dice_to_spend(character: Character) -> int:
+    """The hit dice a short rest should spend: one for a character that is hurt, else
+    none."""
     return int(character.hp < character.hp_max)
 
 
@@ -52,8 +64,8 @@ SNEAK_PROPERTY, SNEAK_KIND = "finesse", "ranged"
 RESTERS = {"rest": (ALIVE, STABLE), "long_rest": (ALIVE,)}
 MOVE = "move"  # the action that travels: SRD 5.1 lets a turn move and also act
 INFLICTED = ("damage", "foe_attack")  # actions whose `pc` is the one acted on
-# In `Table.acted`: the speaker took a turn in this GM turn, whose tallies then outlast
-# a round that another speaker closes.
+# In `Table.acted`: the speaker took a turn in this reply of the game master, whose
+# tallies then outlast a round that another speaker closes.
 DID = "did"
 
 Played = tuple[Table, list[Call]]
@@ -139,7 +151,8 @@ def _owed_saves(board: Table, speakers: frozenset[str]) -> Played:
 
 
 def begin_free(board: Table, speakers: frozenset[str]) -> Played:
-    """Before the GM plays the speakers' free text: the dying save."""
+    """Opens the game master's reply to the free text of `speakers`: the dying among them
+    roll their death saves."""
     board, saved = _owed_saves(_for(board, speakers), speakers)
     board = _unspent(board, speakers)
     for handle in speakers:
@@ -157,7 +170,7 @@ def _chosen(name: str, args: dict[str, Any]) -> bool:
 def free_call(
     board: Table, name: str, args: dict[str, Any], speakers: frozenset[str]
 ) -> Played:
-    """One of the GM's calls, last in the list. The first a living speaker's character
+    """One of the game master's calls. The first that a living speaker's character
     chooses opens their turn: a second turn closes the round first, and their dying
     hirelings save. While foes stand the turn is spent as soon as the call works."""
     handle = actions.handle_of(board, args)
@@ -193,8 +206,8 @@ def _open_turn(board: Table, handle: str, name: str, args: dict[str, Any]) -> Pl
 
 
 def end_free(board: Table, speakers: frozenset[str]) -> Played:
-    """After the GM's turn: the round closes if it is due and a speaker took a turn in
-    it, by an action or a death save."""
+    """Closes the game master's reply: the round closes if it is due and a speaker took
+    a turn in it, by an action or a death save."""
     if board.ending:
         return board, []
     took = [
@@ -208,8 +221,8 @@ def end_free(board: Table, speakers: frozenset[str]) -> Played:
 
 
 def pass_by(board: Table, speakers: frozenset[str]) -> Played:
-    """Free text that no GM plays: the dying still save, and the round goes on when no
-    player is left standing."""
+    """Free text that no game master answers: the dying still save, and the round goes
+    on when no player is left standing."""
     after, saved = _owed_saves(board, speakers)
     after, ended = carry_on(after)
     return after, saved + ended

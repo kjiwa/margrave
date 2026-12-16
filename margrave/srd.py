@@ -1,4 +1,6 @@
-"""The SRD slice: 5.1 rules and 5.2.1 encounter budgets, loaded from JSON and validated against schemas and cross-references."""
+"""The SRD slice the rules read: SRD 5.1 classes, races, equipment, spells and monsters,
+and the SRD 5.2.1 XP an encounter may spend. It is loaded from JSON and validated against
+schemas and cross-references."""
 
 import json
 from collections.abc import Callable, Collection, Mapping
@@ -36,7 +38,7 @@ DAMAGE_TYPES = (
 
 
 class SrdError(ValueError):
-    """SRD data is missing, malformed or does not answer a lookup."""
+    """The SRD data cannot be loaded, or has no answer to a lookup."""
 
 
 _Check = Callable[[str, Any], None]
@@ -442,15 +444,26 @@ def _check_spell_lists(
 
 @dataclass(frozen=True)
 class Srd:
-    """The SRD tables the rules read, one attribute per JSON file."""
+    """The SRD tables the rules read, one attribute per JSON file of `margrave/srd`.
+    `bundled` is the slice the package ships."""
 
     classes: dict[str, Any]
+    """Each class by name: hit die, saves, proficiencies, starting gear, features and, for
+    casters, spellcasting."""
     races: dict[str, Any]
+    """Each race by name."""
     equipment: dict[str, Any]
+    """The `weapons`, `armor` and `gear` by item name, with prices in copper pieces."""
     spells: dict[str, Any]
+    """Each spell by name."""
     monsters: dict[str, Any]
+    """Each monster by name: challenge rating, xp, hit points, armor class and
+    attacks."""
     xp: dict[str, Any]
+    """The `thresholds` of xp to reach each level and the `proficiency` bonus at each."""
     encounters: dict[str, Any]
+    """The XP per character that an encounter may spend, by difficulty (`low`, `moderate`,
+    `high`) and level."""
 
     @classmethod
     def load(cls, directory: str | Path) -> "Srd":

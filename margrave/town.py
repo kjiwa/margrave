@@ -56,16 +56,18 @@ SYLLABLES = (
 
 
 class TownError(ValueError):
-    pass
+    """The town cannot do what a character asks."""
 
 
 def name(seed: int) -> str:
+    """The name of the campaign's town, chosen by its map `seed`."""
     digest = hashlib.blake2b(f"town:{seed}".encode(), digest_size=2).digest()
     head, tail = SYLLABLES
     return head[digest[0] % len(head)] + tail[digest[1] % len(tail)]
 
 
 def require_home(character: Character) -> None:
+    """Raises `TownError` when the character is away on an expedition."""
     if character.expedition is not None:
         raise TownError(
             f"{character.name} is on expedition {character.expedition}; "
@@ -86,6 +88,10 @@ def _pay(character: Character, price: int) -> Character:
 
 
 def inn(character: Character) -> Character:
+    """The character after a long rest at the inn, which costs `INN_CP`.
+
+    Raises `TownError` when the character is away, dead, dying, or cannot pay.
+    """
     _require_in_town(character)
     try:
         rested = rules.long_rest(bundled(), character)
@@ -95,6 +101,10 @@ def inn(character: Character) -> Character:
 
 
 def temple(character: Character) -> Character:
+    """The character healed to full hit points, which costs `TEMPLE_CP`.
+
+    Raises `TownError` when the character is away, dead or cannot pay.
+    """
     _require_in_town(character)
     return rules.heal(_pay(character, TEMPLE_CP), character.hp_max)
 
@@ -120,6 +130,12 @@ def _quantity(qty: int) -> None:
 
 
 def buy(character: Character, item: str, qty: int = 1) -> Character:
+    """The character with `qty` of `item` added at its SRD price, and its armor class
+    worked out again.
+
+    Raises `TownError` when the character is away or dead, `qty` is under 1, nothing
+    sells the item or the character cannot pay.
+    """
     _require_in_town(character)
     _quantity(qty)
     paid = _pay(character, _price(item) * qty)
@@ -128,6 +144,12 @@ def buy(character: Character, item: str, qty: int = 1) -> Character:
 
 
 def sell(character: Character, item: str, qty: int = 1) -> Character:
+    """The character without `qty` of `item`, paid `SELL_PERCENT` percent of its price
+    each, and its armor class worked out again.
+
+    Raises `TownError` when the character is away or dead, `qty` is under 1, nothing
+    sells the item or the character does not carry that many.
+    """
     _require_in_town(character)
     _quantity(qty)
     held = character.gear.get(item, 0)
@@ -170,29 +192,42 @@ def _features(seed: int, wanted: Callable[[hexmap.Hex], bool]) -> list[hexmap.He
 
 
 def rumors(seed: int, discovered: Container[hexmap.Hex], count: int = 3) -> list[str]:
+    """The nearest `count` features within six hexes of the town that are not in
+    `discovered`, each as its kind and bearing, such as `ruins 3 hexes ne`."""
     found = _features(seed, lambda h: h not in discovered)
     return [f"{hexmap.feature(seed, *h)} {hexmap.bearing(h)}" for h in found[:count]]
 
 
 def contract_goal(site: str) -> str:
+    """The goal of an expedition that takes the contract for the site named `site`."""
     return f"Clear the {site}"
 
 
 @dataclass(frozen=True)
 class Contract:
+    """An open contract: a site to clear for a bounty."""
+
     hex: hexmap.Hex
+    """Where the site lies."""
     site: str
+    """The site's name."""
     bearing: str
+    """How far and which way the site lies from the town."""
 
     @property
     def goal(self) -> str:
+        """The goal of the expedition that takes the contract."""
         return contract_goal(self.site)
 
 
 @dataclass(frozen=True)
 class Bounty:
+    """What clearing a site pays."""
+
     xp: int
+    """The xp, added to the expedition's."""
     cp: int
+    """The coins, in copper pieces, shared among the living."""
 
 
 def board(
@@ -223,6 +258,7 @@ def bounty(hex_: hexmap.Hex) -> Bounty:
 
 
 def bounty_text(paid: Bounty) -> str:
+    """A bounty as a phrase, such as `bounty 100 xp and 200 cp`."""
     return f"bounty {paid.xp} xp and {paid.cp} cp"
 
 

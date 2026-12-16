@@ -16,7 +16,7 @@ MAX_CHARS = 300
 
 
 class JournalError(ValueError):
-    pass
+    """A journal entry cannot be written as asked."""
 
 
 def entry(
@@ -27,6 +27,12 @@ def entry(
     *,
     policy: TextPolicy = TextPolicy(),
 ) -> dict[str, Any]:
+    """The journal item for `text`, written by `author` during `expedition` (an id, or
+    None) and, when given, by the player `author_handle`.
+
+    Raises `JournalError` when `text` is empty, over 300 characters, not printable ASCII
+    or names someone under `policy`.
+    """
     if not text.strip():
         raise JournalError("journal text is empty")
     if len(text) > MAX_CHARS:
@@ -42,5 +48,7 @@ def entry(
 
 
 def line(item: dict[str, Any], ts: float, tz: ZoneInfo) -> str:
+    """The entry as one line, `MM-DD HH:MM author: text`, with the time `ts` (seconds
+    since the epoch) shown in `tz`."""
     when = datetime.fromtimestamp(ts, tz).strftime("%m-%d %H:%M")
     return f"{when} {item['author']}: {item['text']}"

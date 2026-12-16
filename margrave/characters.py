@@ -38,33 +38,51 @@ def modifier(score: int) -> int:
 
 @dataclass(frozen=True)
 class Character:
-    """A character sheet. `money` is in copper pieces, `status` is one of `ALIVE`,
-    `DYING`, `STABLE` and `DEAD`, `expedition` is the id of the expedition the
-    character is away on, and `hirer` is the handle of a hireling's employer, None
-    for a player's character.
-    """
+    """A character sheet, for a player or a hireling. `item` and `from_item` convert it
+    to and from the JSON object a repository stores."""
 
     name: str
+    """What the party calls it: printable ASCII."""
     race: str
+    """One of the races of the SRD slice."""
     class_: str
+    """One of the classes of the SRD slice; `class` in the stored item."""
     abilities: dict[str, int]
+    """The score of each ability, by the names in `margrave.srd.ABILITIES`."""
     hp: int
+    """Hit points now."""
     hp_max: int
+    """Hit points at most."""
     ac: int
+    """Armor class."""
     hit_dice: int
+    """Hit dice left to spend on a short rest."""
     gear: dict[str, int]
+    """The items carried, with the quantity of each."""
     money: int
+    """Coins, in copper pieces."""
     slots: list[int]
+    """The spell slots left at each level, starting at level 1."""
     slots_max: list[int]
+    """The spell slots at each level after a long rest."""
     spells: list[str]
+    """The spells known."""
     uses: dict[str, int]
+    """The uses left of each class feature that has a limit."""
     level: int = 1
+    """The character level, from 1 to 5."""
     xp: int = 0
+    """Experience points."""
     status: str = ALIVE
+    """One of `ALIVE`, `DYING`, `STABLE` and `DEAD`."""
     death_successes: int = 0
+    """Death saves passed while dying."""
     death_failures: int = 0
+    """Death saves failed while dying."""
     expedition: str | None = None
+    """The id of the expedition the character is away on; None in town."""
     hirer: str | None = None
+    """The handle of the player who hired it; None for a player's character."""
 
     def item(self) -> dict[str, Any]:
         """The sheet as the JSON object a repository stores."""

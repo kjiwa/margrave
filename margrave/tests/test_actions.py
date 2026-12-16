@@ -73,7 +73,7 @@ def test_an_error_changes_nothing_and_is_not_logged():
     assert after is t
 
 
-def test_a_missing_or_wrong_argument_or_tool_is_an_error_not_a_crash():
+def test_a_missing_or_wrong_argument_or_action_is_an_error_not_a_crash():
     t = make()
     assert not run(t, "roll")[2]
     assert not run(t, "check", pc=5, test="Stealth", dc=10)[2]
@@ -523,7 +523,7 @@ def test_nothing_alive_to_loot_is_an_error_not_a_crash():
     assert not ok and "no one" in line and after is t
 
 
-def test_a_tool_that_breaks_is_an_error_result_and_the_turn_goes_on(
+def test_an_action_that_breaks_is_an_error_result_and_the_turn_goes_on(
     monkeypatch,
 ):
     def broken(table, args):
@@ -792,7 +792,7 @@ def test_a_foe_without_multiattack_gets_one_attack_of_any_kind():
     )
 
 
-def test_a_roll_reason_reaches_the_model_and_not_the_channel():
+def test_a_roll_reason_reaches_the_game_master_and_not_the_players():
     _, line, ok, public = actions._run(
         make(ScriptedRng(4, 5)), "roll", {"dice": "2d6+3", "reason": "a trap"}
     )
@@ -801,7 +801,9 @@ def test_a_roll_reason_reaches_the_model_and_not_the_channel():
     assert actions.ASIDE not in line and actions.ASIDE not in public
 
 
-def test_an_executor_line_splits_at_the_aside_into_public_and_model_parts(monkeypatch):
+def test_an_executor_line_splits_at_the_aside_into_public_and_game_master_parts(
+    monkeypatch,
+):
     monkeypatch.setitem(
         actions.EXECUTORS,
         "end_expedition",
@@ -1057,8 +1059,8 @@ class Pick:
         return min(self.index, high)
 
 
-def budget_draws():
-    """Every (ring, party, draw index, monster) the budget can field, the draw index being
+def xp_draws():
+    """Every (ring, party, draw index, monster) the XP per character can field, the draw index being
     the roll that picks the monster from the ring's pool."""
     draws = set()
     for ring in RING_SITES:
@@ -1081,7 +1083,7 @@ def assert_whole(foes, public, line):
 
 
 def test_every_foe_the_budget_can_field_is_named_whole_in_an_explore_result():
-    for ring, party, _, name in budget_draws():
+    for ring, party, _, name in xp_draws():
         spot = RING_SITES[ring]
         t = at_site(spot, Rolls(), stage=1, pcs=crew_of(party))
         item = {**t.hexes[spot], "guardian": name}
@@ -1092,7 +1094,7 @@ def test_every_foe_the_budget_can_field_is_named_whole_in_an_explore_result():
 
 
 def test_every_foe_the_budget_can_field_is_named_whole_in_an_encounter_result():
-    for ring, party, index, _ in budget_draws():
+    for ring, party, index, _ in xp_draws():
         t = make(Pick(index), here=RING_SITES[ring], pcs=crew_of(party))
         after, line, ok, public = actions._run(t, "encounter", {})
         assert ok, (ring, party, index)
@@ -1128,12 +1130,12 @@ def free_text(spec):
     ]
 
 
-def test_every_tool_has_a_valid_call_for_the_class_test():
+def test_every_action_has_a_valid_call_for_the_class_test():
     assert set(VALID) == {spec.name for spec in actions.SPECS}
 
 
 @pytest.mark.parametrize("spec", actions.SPECS, ids=lambda spec: spec.name)
-def test_free_text_a_model_writes_never_reaches_the_public_line(spec):
+def test_free_text_a_game_master_writes_never_reaches_the_public_line(spec):
     base, _, _ = run(make(Steady()), "move", direction="e")
     here = replace(
         base,
@@ -1147,13 +1149,13 @@ def test_free_text_a_model_writes_never_reaches_the_public_line(spec):
 
 
 @pytest.mark.parametrize(("name", "key"), [("roll", "reason"), ("note_hex", "text")])
-def test_the_model_reads_the_free_text_it_wrote(name, key):
+def test_the_game_master_reads_the_free_text_it_wrote(name, key):
     base, _, _ = run(make(Steady()), "move", direction="e")
     _, line, ok, public = actions._run(base, name, {**VALID[name], key: MARKER})
     assert ok and MARKER in line and MARKER not in public
 
 
-def test_a_hexs_stored_notes_reach_the_model_and_not_the_channel():
+def test_a_hexs_stored_notes_reach_the_game_master_and_not_the_players():
     t, _, _ = run(make(), "move", direction="e")
     t, _, _ = run(t, "note_hex", text=MARKER)
     back = replace(t, expedition=replace(t.expedition, hex=(0, 0)), moved=False)
@@ -1202,7 +1204,7 @@ def test_explore_is_refused_when_every_player_is_dead():
     assert after == t
 
 
-def test_every_speaker_bound_tool_includes_the_hireling():
+def test_every_speaker_bound_action_includes_the_hireling():
     # `attack` needs a foe, and a hireling's attack in a fight is code's.
     bound = {"check", "cast", "use", "death_save", "explore"}
     bound |= {"rest", "long_rest"}

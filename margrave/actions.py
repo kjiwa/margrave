@@ -1,8 +1,9 @@
-"""Actions resolved in code: a spec for each, and the executor that runs it on a Table.
+"""Actions resolved in code: a spec for each, and `call`, which resolves one on a
+`margrave.table.Table`.
 
-An executor takes the table and the model's arguments and returns the next table and one
-result line; a ValueError rejects the call and changes nothing. The model never states
-a number the result lines and its prompt did not give it.
+An action takes the table and its arguments and returns the next table and one result
+line; a refused call changes nothing. Every roll and hit point change is in a result
+line, so the game master states no number of its own.
 """
 
 import re
@@ -24,10 +25,9 @@ MAX_RESULT = 619  # a save spell felling ten foes, the most a party of five can 
 MAX_NOTES = 5
 WHOLE = re.compile(r"-?[0-9]{1,18}")  # Python's int() refuses longer runs of digits
 NOTE_CHARS = 120
-ASIDE = (
-    "\x1f"  # what follows it in a result line is for the model only, never the channel
-)
-NOTED = "noted at"  # opens the log line of a hex note
+ASIDE = "\x1f"  # what follows it in a result line is for the game master only, never the players
+NOTED = "noted at"
+"""What the log line of a hex note opens with."""
 POTION = "Potion of healing"
 ACTION, BONUS, SURGE, ATTACKS, FOE_ATTACKS = (
     "action",
@@ -43,18 +43,21 @@ GUARDIANS = "guardians"
 SANCTUM = sites.KINDS.index("sanctum")
 APPROACH_CHECK = "Perception"
 REST = "rest:"
+"""The prefix of the `Expedition.spent` key that marks a player's short rest at this hex:
+`rest:` and the handle."""
 TURN = "turn:"  # in `Expedition.spent`: whose turn this round is used
 BONUSED = "bonus:"  # and whose bonus action
 
 
 class ActionSpec(NamedTuple):
-    """An action as a caller offers it: its name, a description for whoever chooses it,
-    and the JSON schema of its arguments.
-    """
+    """An action as it is offered to whoever runs the table."""
 
     name: str
+    """The name `call` takes."""
     description: str
+    """What the action does and when to choose it."""
     schema: dict[str, Any]
+    """The JSON schema of its arguments."""
 
 
 Executor = Callable[[Table, dict[str, Any]], tuple[Table, str]]
@@ -68,33 +71,39 @@ class ActionError(ValueError):
 
 
 class Call(NamedTuple):
-    """The record of one call: the action's `name` and `args`, `ok` when it resolved,
-    `line` the whole result, and `public` the part of it the players may see, empty
-    when the call did not resolve.
-    """
+    """The record of one call to `call`."""
 
     name: str
+    """The action's name."""
     args: dict[str, Any]
+    """The arguments it was called with."""
     ok: bool
+    """True when the action resolved."""
     line: str
+    """The whole result line, for the game master; the reason when the call was refused."""
     public: str
+    """The part of `line` the players may see; empty when the call was refused."""
 
 
 def call(table: Table, name: str, args: dict[str, Any]) -> tuple[Table, Call]:
     """Resolves the action `name` with `args` on `table`; returns the next table and the
-    record of the call. A call that resolves adds its public line to the expedition's
-    log. An unknown action, refused arguments, a table that is `ending` or an action
-    that raises gives a Call that is not `ok` and the table unchanged; an exception
-    other than ValueError is also passed to `table.on_failure`. Nothing is stored:
-    `margrave.table.save` or `margrave.table.settle` writes the table."""
+    record of the call.
+
+    A call that resolves adds its public line to the expedition's log, sets its
+    `last_turn` to `table.now` and clears `paused`. An unknown action, refused
+    arguments, a table that is `ending` or an action that raises gives a `Call` that is
+    not `ok` and the table unchanged; an exception other than `ValueError` is also
+    passed to `table.on_failure`. Nothing is stored: `margrave.table.save` or
+    `margrave.table.settle` writes the table.
+    """
     table, line, ok, public = _run(table, name, args)
     return table, Call(name, args, ok, line, public)
 
 
 def _run(table: Table, name: str, args: dict[str, Any]) -> tuple[Table, str, bool, str]:
-    """The next table, the result line the model reads, whether the call worked and the
-    part of the line the channel may show (empty for a rejected call, which returns the
-    table unchanged)."""
+    """The next table, the whole result line, whether the call worked and the part of the
+    line the players may see (empty for a refused call, which returns the table
+    unchanged)."""
     try:
         if table.ending:
             raise ActionError("the expedition has ended")
@@ -443,7 +452,8 @@ def _fight(table: Table, foes: tuple[dict[str, Any], ...], key: str) -> Table:
 
 
 def spawn(name: str, number: int) -> dict[str, Any]:
-    """The foe `<name>-<number>` at full hit points."""
+    """A foe of the SRD monster `name` at full hit points, with the id `<name>-<number>`,
+    the name in lower case and its spaces hyphens."""
     hp = bundled().monsters[name]["hp"]
     stem = name.casefold().replace(" ", "-")
     return {"id": f"{stem}-{number}", "name": name, "hp": hp, "hp_max": hp}
