@@ -15,6 +15,8 @@ from margrave.characters import ALIVE, DEAD, DYING, STABLE, Character
 from margrave.srd import ABILITIES, DAMAGE_TYPES
 from margrave.table import Table, srd
 
+__all__ = ["SPECS", "ActionSpec", "Call", "call"]
+
 STATUSES = (ALIVE, DYING, STABLE, DEAD)
 MAX_RESULT = 619  # a save spell felling ten foes, the most a party of five can face, measured in the tests
 MAX_NOTES = 5
@@ -43,6 +45,10 @@ BONUSED = "bonus:"  # and whose bonus action
 
 
 class ActionSpec(NamedTuple):
+    """An action as a caller offers it: its name, a description for whoever chooses it,
+    and the JSON schema of its arguments.
+    """
+
     name: str
     description: str
     schema: dict
@@ -50,6 +56,7 @@ class ActionSpec(NamedTuple):
 
 Executor = Callable[[Table, dict], tuple[Table, str]]
 SPECS: list[ActionSpec] = []
+"""Every action `call` resolves, in registration order."""
 EXECUTORS: dict[str, Executor] = {}
 
 
@@ -58,6 +65,11 @@ class ActionError(ValueError):
 
 
 class Call(NamedTuple):
+    """The record of one call: the action's `name` and `args`, `ok` when it resolved,
+    `line` the whole result, and `public` the part of it the players may see, empty
+    when the call did not resolve.
+    """
+
     name: str
     args: dict
     ok: bool
@@ -66,7 +78,12 @@ class Call(NamedTuple):
 
 
 def call(table: Table, name: str, args: dict) -> tuple[Table, Call]:
-    """`_run`, kept as the record of one call."""
+    """Resolves the action `name` with `args` on `table`; returns the next table and the
+    record of the call. A call that resolves adds its public line to the expedition's
+    log. An unknown action, refused arguments, a table that is `ending` or an action
+    that raises gives a Call that is not `ok` and the table unchanged; an exception
+    other than ValueError is also passed to `table.on_failure`. Nothing is stored:
+    `margrave.table.save` or `margrave.table.settle` writes the table."""
     table, line, ok, public = _run(table, name, args)
     return table, Call(name, args, ok, line, public)
 

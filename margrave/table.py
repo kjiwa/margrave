@@ -12,6 +12,8 @@ from margrave.repository import Repository
 from margrave.srd import SRD_DIR, Srd
 from margrave.text import TextPolicy
 
+__all__ = ["Table", "bring_home", "load", "save", "settle"]
+
 
 def _unreported(action: str, error: Exception) -> None:
     pass
@@ -59,6 +61,14 @@ def load(
     policy: TextPolicy,
     on_failure: Callable[[str, Exception], None] = _unreported,
 ) -> Table:
+    """The table for a turn of `exp`, with its party, hirelings and the campaign's hexes
+    read from `repo`.
+
+    `rng` rolls the dice, `now` is in seconds since the epoch and `actors` are the
+    handles whose lines the turn answers; their hirelings act with them. `on_failure`
+    is called with the action's name and the exception when an action raises
+    unexpectedly. Raises `KeyError` when there is no such campaign.
+    """
     return Table(
         campaign=campaign,
         seed=repo.campaign(campaign)["seed"],
@@ -114,7 +124,8 @@ def stamp(table: Table) -> Table:
 
 
 def settle(repo: Repository, table: Table, author: str) -> bool:
-    """`save`, then the party goes home when the turn ended the expedition."""
+    """`save`, then `bring_home` with `author` when the turn ended the expedition;
+    False, writing nothing, when `save` refuses."""
     if not save(repo, table):
         return False
     if table.ending:
@@ -154,9 +165,14 @@ def bring_home(
     *,
     policy: TextPolicy,
 ) -> bool:
-    """Ends the active expedition: the party returns to town with its share of the xp, and
-    of the bounty when its contract is done, and the journal gets a code-only summary.
-    False when the expedition changed first."""
+    """Ends the active expedition at `now`: the party, as stored in `repo`, returns to
+    town with its share of the xp, and of the bounty when its contract is done, and the
+    journal gets a summary written by code under `author`.
+
+    Returns what `margrave.campaigns.save_expedition` returns for the ended expedition.
+    Raises `ExpeditionError` when `exp` is not active. `exp` is not compared with the
+    stored expedition, so the caller passes it as stored and ends it once.
+    """
     ended = expedition.end(exp, now)
     ended, back = _returned(ended, _party(repo, campaign, ended))
     entry = journal.entry(

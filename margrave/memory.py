@@ -7,9 +7,12 @@ from copy import deepcopy
 
 from margrave.expedition import Expedition
 
+__all__ = ["MemoryRepository"]
+
 
 class MemoryRepository:
-    """Items go in and out as copies, as they would through a database."""
+    """A `margrave.repository.Repository` held in memory. Items go in and out as copies,
+    as they would through a database."""
 
     def __init__(self) -> None:
         self._campaigns: dict[str, dict] = {}
@@ -20,7 +23,8 @@ class MemoryRepository:
         self._depth = 0
 
     def create_campaign(self, name: str, seed: int, town: str = "town") -> bool:
-        """False when the name is taken."""
+        """Adds a campaign with its map `seed` and the name of its `town`; False, writing
+        nothing, when `name` is taken."""
         if name in self._campaigns:
             return False
         self._campaigns[name] = {"seed": seed, "town": town}

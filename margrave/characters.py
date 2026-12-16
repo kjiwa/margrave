@@ -5,6 +5,16 @@ from dataclasses import asdict, dataclass
 
 from margrave.srd import Srd
 
+__all__ = [
+    "ALIVE",
+    "DEAD",
+    "DYING",
+    "STABLE",
+    "Character",
+    "CharacterError",
+    "build",
+]
+
 STANDARD_ARRAY = (15, 14, 13, 12, 10, 8)
 START_MONEY_CP = 1000
 # Operator decision: a hireling takes half a player's share of xp and coin.
@@ -17,7 +27,7 @@ DEAD = "dead"
 
 
 class CharacterError(ValueError):
-    pass
+    """A character cannot be built as asked."""
 
 
 def modifier(score: int) -> int:
@@ -26,6 +36,12 @@ def modifier(score: int) -> int:
 
 @dataclass(frozen=True)
 class Character:
+    """A character sheet. `money` is in copper pieces, `status` is one of `ALIVE`,
+    `DYING`, `STABLE` and `DEAD`, `expedition` is the id of the expedition the
+    character is away on, and `hirer` is the handle of a hireling's employer, None
+    for a player's character.
+    """
+
     name: str
     race: str
     class_: str
@@ -49,12 +65,14 @@ class Character:
     hirer: str | None = None
 
     def item(self) -> dict:
+        """The sheet as the JSON object a repository stores."""
         data = asdict(self)
         data["class"] = data.pop("class_")
         return data
 
     @classmethod
     def from_item(cls, item: dict) -> "Character":
+        """The sheet `item` holds, sharing nothing with it."""
         data = deepcopy(item)
         data["class_"] = data.pop("class")
         return cls(**data)
@@ -113,6 +131,10 @@ def _abilities(srd: Srd, race: dict, class_: dict) -> dict:
 
 
 def build(srd: Srd, name: str, race: str, class_: str) -> Character:
+    """A new level 1 character of `race` and `class_`, with the standard array and the
+    class's starting gear. Raises `CharacterError` for a race or class not in `srd`.
+    `name` is not validated.
+    """
     if race not in srd.races:
         raise CharacterError(f"unknown race {race!r}: use {', '.join(srd.races)}")
     if class_ not in srd.classes:

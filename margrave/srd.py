@@ -7,7 +7,10 @@ from pathlib import Path
 
 from margrave.dice import SIDES, DiceError, parse
 
+__all__ = ["SRD_DIR", "Srd", "SrdError"]
+
 SRD_DIR = Path(__file__).parent / "srd"
+"""The directory of the SRD slice shipped with the package."""
 ABILITIES = ("str", "dex", "con", "int", "wis", "cha")
 LEVELS = 5
 SPELL_CLASSES = ("Cleric", "Wizard")
@@ -28,7 +31,7 @@ DAMAGE_TYPES = (
 
 
 class SrdError(ValueError):
-    pass
+    """SRD data is missing, malformed or does not answer a lookup."""
 
 
 def _fail(at, problem):
@@ -419,6 +422,8 @@ def _check_spell_lists(spells, class_name, caster):
 
 @dataclass(frozen=True)
 class Srd:
+    """The SRD tables the rules read, one attribute per JSON file."""
+
     classes: dict
     races: dict
     equipment: dict
@@ -429,6 +434,9 @@ class Srd:
 
     @classmethod
     def load(cls, directory: str | Path) -> "Srd":
+        """The tables in `directory`, validated against their schemas and each other.
+        Raises `SrdError` naming the file and field at fault.
+        """
         data = {name: _read(directory, name) for name in _SCHEMAS}
         _check_hp(data)
         _check_monster_refs(data)

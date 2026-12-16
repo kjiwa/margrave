@@ -7,6 +7,8 @@ from margrave.characters import Character
 from margrave.expedition import ACTIVE, DONE, Expedition
 from margrave.repository import Repository
 
+__all__ = ["create_expedition", "open_expedition", "save_expedition"]
+
 
 def open_targets(repo: Repository, campaign: str) -> set[tuple]:
     """The target hexes of the proposed and active expeditions."""
@@ -18,7 +20,8 @@ def open_targets(repo: Repository, campaign: str) -> set[tuple]:
 
 
 def open_expedition(repo: Repository, campaign: str, handle: str) -> Expedition | None:
-    """The handle's proposed or active expedition."""
+    """The proposed or active expedition in `campaign` whose party holds `handle`, or
+    None."""
     return next(
         (
             e

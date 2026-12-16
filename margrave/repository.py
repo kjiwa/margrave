@@ -5,41 +5,60 @@ from typing import Protocol
 
 from margrave.expedition import Expedition
 
+__all__ = ["Repository"]
+
 
 class Repository(Protocol):
+    """Storage for campaigns, implemented by the host. Items are JSON objects; a campaign
+    is addressed by name and a character by its player's handle.
+    """
+
     def transaction(self) -> AbstractContextManager[None]:
         """Writes inside commit together, or none do when the block raises; a block
         inside another joins it."""
         ...
 
-    def campaign(self, name: str) -> dict: ...
+    def campaign(self, name: str) -> dict:
+        """The campaign's item, which holds its map `seed` and may hold `idle_s`; empty
+        when there is no such campaign."""
+        ...
 
     def campaign_pcs(self, campaign: str) -> dict[str, dict]:
         """The campaign's PC items keyed by handle."""
         ...
 
-    def pc(self, campaign: str, handle: str) -> dict: ...
+    def pc(self, campaign: str, handle: str) -> dict:
+        """The handle's PC item in the campaign; empty when it has none."""
+        ...
 
     def create_pc(self, campaign: str, handle: str, item: dict) -> bool:
         """False, writing nothing, when the handle has a PC in the campaign."""
         ...
 
-    def put_pc(self, campaign: str, handle: str, item: dict) -> None: ...
+    def put_pc(self, campaign: str, handle: str, item: dict) -> None:
+        """Writes the handle's PC item, replacing any it has."""
+        ...
 
     def expeditions(self, campaign: str) -> dict[str, Expedition]:
         """The campaign's expeditions keyed by id."""
         ...
 
-    def put_expedition(self, campaign: str, exp: Expedition) -> None: ...
+    def put_expedition(self, campaign: str, exp: Expedition) -> None:
+        """Writes the expedition under its id, replacing any with that id."""
+        ...
 
     def hexes(self, campaign: str) -> dict[tuple, dict]:
         """The discovered hexes keyed by (q, r)."""
         ...
 
-    def put_hex(self, campaign: str, q: int, r: int, item: dict) -> None: ...
-
-    def journal(self, campaign: str, limit: int) -> list[dict]:
-        """The newest entries first, each with its `at` time."""
+    def put_hex(self, campaign: str, q: int, r: int, item: dict) -> None:
+        """Writes the item of the hex at (q, r), replacing any it has."""
         ...
 
-    def add_journal(self, campaign: str, now: float, entry: dict) -> None: ...
+    def journal(self, campaign: str, limit: int) -> list[dict]:
+        """Up to `limit` entries, the newest first, each with its `at` time."""
+        ...
+
+    def add_journal(self, campaign: str, now: float, entry: dict) -> None:
+        """Adds `entry` to the campaign's journal with `now` as its `at` time."""
+        ...

@@ -8,6 +8,18 @@ from margrave.characters import ALIVE, Character
 from margrave.srd import Srd
 from margrave.text import TextPolicy
 
+__all__ = [
+    "ACTIVE",
+    "DONE",
+    "PROPOSED",
+    "Expedition",
+    "ExpeditionError",
+    "join",
+    "leave",
+    "propose",
+    "start",
+]
+
 PROPOSED = "proposed"
 ACTIVE = "active"
 DONE = "done"
@@ -20,11 +32,17 @@ TUPLE_FIELDS = ("party", "hex", "log", "foes", "spent", "target", "camped")
 
 
 class ExpeditionError(ValueError):
-    pass
+    """An expedition does not allow the change asked of it."""
 
 
 @dataclass(frozen=True)
 class Expedition:
+    """One expedition, immutable. `party` holds the players' handles, `status` is one of
+    `PROPOSED`, `ACTIVE` and `DONE`, `hex` is where the party stands, `target` the hex
+    of its contract if it has one, and `done` is set when that contract's site is
+    cleared. Times are seconds since the epoch.
+    """
+
     id: str
     leader: str
     party: tuple
@@ -47,6 +65,7 @@ class Expedition:
     paused: bool = False  # the budget closed the table; ends at the next party turn
 
     def item(self) -> dict:
+        """The expedition as a JSON object, for a repository to store."""
         data = asdict(self)
         for key in TUPLE_FIELDS:
             if data[key] is not None:
@@ -55,6 +74,7 @@ class Expedition:
 
     @classmethod
     def from_item(cls, item: dict) -> "Expedition":
+        """The expedition `item` holds."""
         data = dict(item)
         for key in TUPLE_FIELDS:
             if data.get(key) is not None:
@@ -88,6 +108,14 @@ def propose(
     *,
     policy: TextPolicy,
 ) -> Expedition:
+    """A proposed expedition with `leader` as its whole party.
+
+    `id_` may be empty: `margrave.campaigns.create_expedition` assigns one. `others`
+    are the campaign's existing expeditions, `target` the hex of a contract, and `name`
+    what an error calls the leader instead of the handle. Raises `ExpeditionError` when
+    `goal` is empty, too long, not printable ASCII or names someone under `policy`, or
+    when `leader` is in an open one of `others`.
+    """
     goal = goal.strip()
     if not goal or len(goal) > GOAL_MAX or not all(" " <= c <= "~" for c in goal):
         raise ExpeditionError(f"a goal is 1 to {GOAL_MAX} printable ASCII characters")
@@ -102,6 +130,12 @@ def _taken(name: str, taken) -> bool:
 
 
 def join(exp: Expedition, handle: str, others, name: str | None = None) -> Expedition:
+    """The proposed expedition with `handle` added to its party.
+
+    `others` are the campaign's other expeditions and `name` is the character's name.
+    Raises `ExpeditionError` when `exp` is not proposed, when `handle` is already in
+    it or in an open one of `others`, or when a hireling has the name or the handle.
+    """
     _require_status(exp, PROPOSED)
     _require_free(handle, (exp, *others), name)
     hired = {item["name"] for item in exp.hirelings.values()}
@@ -112,6 +146,12 @@ def join(exp: Expedition, handle: str, others, name: str | None = None) -> Exped
 
 
 def leave(exp: Expedition, handle: str, now: float) -> Expedition:
+    """The expedition without `handle` and its hirelings.
+
+    The next member leads when the leader leaves, and the expedition is done at `now`
+    when no one is left. Raises `ExpeditionError` when `exp` is done or `handle` is not
+    in its party.
+    """
     if exp.status == DONE:
         raise ExpeditionError(f"expedition {exp.id} is done")
     _require_member(exp, handle)
@@ -190,7 +230,13 @@ def _require_ready(handle: str, character: Character | None) -> None:
 
 
 def start(exp: Expedition, pcs: Mapping, now: float) -> tuple:
-    """The active expedition and its party's characters, marked as away."""
+    """The expedition made active at `now`, and its party's characters marked as away
+    on it, keyed by handle.
+
+    `pcs` maps handles to characters. Raises `ExpeditionError` when `exp` is not proposed
+    or a member has no character, is not alive or is already away. Nothing is stored:
+    `margrave.campaigns.save_expedition` writes both.
+    """
     _require_status(exp, PROPOSED)
     for handle in exp.party:
         _require_ready(handle, pcs.get(handle))

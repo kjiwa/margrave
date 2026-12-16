@@ -32,10 +32,17 @@ The core defines the `Repository` port, where campaigns live, and takes a text p
 ```python
 from random import Random
 
-from margrave import actions, campaigns, characters, expedition, table
-from margrave.memory import MemoryRepository
-from margrave.srd import SRD_DIR, Srd
-from margrave.text import TextPolicy
+from margrave import (
+    SRD_DIR,
+    MemoryRepository,
+    Srd,
+    TextPolicy,
+    actions,
+    campaigns,
+    characters,
+    expedition,
+    table,
+)
 
 NOW = 1_800_000_000.0
 rules = Srd.load(SRD_DIR)
