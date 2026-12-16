@@ -1,8 +1,7 @@
 """The table a GM turn plays on: the active expedition, its party, the hexes and the dice."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from functools import cache
 from random import Random
 from typing import Any
 
@@ -11,19 +10,13 @@ from margrave.characters import DEAD, Character
 from margrave.expedition import Expedition
 from margrave.hexmap import Hex
 from margrave.repository import Repository
-from margrave.srd import SRD_DIR, Srd
 from margrave.text import TextPolicy
 
-__all__ = ["Table", "bring_home", "load", "save", "settle"]
+__all__ = ["Table", "bring_home", "contracts", "load", "save", "settle"]
 
 
 def _unreported(action: str, error: Exception) -> None:
     pass
-
-
-@cache
-def srd() -> Srd:
-    return Srd.load(SRD_DIR)
 
 
 @dataclass(frozen=True)
@@ -42,7 +35,7 @@ class Table:
     pcs: dict[str, Character]
     hexes: dict[Hex, dict[str, Any]]
     actors: frozenset[str]
-    policy: TextPolicy
+    policy: TextPolicy = TextPolicy()
     touched: frozenset[Hex] = frozenset()
     ending: bool = False
     moved: bool = False
@@ -56,21 +49,23 @@ def load(
     repo: Repository,
     campaign: str,
     exp: Expedition,
+    *,
     rng: Random,
     now: float,
-    actors: frozenset[str],
-    *,
-    policy: TextPolicy,
+    actors: Iterable[str] | None = None,
+    policy: TextPolicy = TextPolicy(),
     on_failure: Callable[[str, Exception], None] = _unreported,
 ) -> Table:
     """The table for a turn of `exp`, with its party, hirelings and the campaign's hexes
     read from `repo`.
 
     `rng` rolls the dice, `now` is in seconds since the epoch and `actors` are the
-    handles whose lines the turn answers; their hirelings act with them. `on_failure`
+    handles whose turn it is, the whole party by default; their hirelings act with
+    them. `policy` is the host's rules for a player's words. `on_failure`
     is called with the action's name and the exception when an action raises
     unexpectedly. Raises `LookupError` when there is no such campaign.
     """
+    handles = frozenset(exp.party if actors is None else actors)
     return Table(
         campaign=campaign,
         seed=campaigns.seed(repo, campaign),
@@ -79,7 +74,7 @@ def load(
         expedition=exp,
         pcs=_party(repo, campaign, exp),
         hexes=repo.hexes(campaign),
-        actors=actors | expedition.hirelings_of(exp, actors),
+        actors=handles | expedition.hirelings_of(exp, handles),
         policy=policy,
         on_failure=on_failure,
     )
@@ -117,15 +112,7 @@ def save(repo: Repository, table: Table) -> bool:
     return True
 
 
-def stamp(table: Table) -> Table:
-    """The table with its expedition marked as having had a party turn now, unpaused."""
-    return replace(
-        table,
-        expedition=replace(table.expedition, last_turn=table.now, paused=False),
-    )
-
-
-def settle(repo: Repository, table: Table, author: str) -> bool:
+def settle(repo: Repository, table: Table, *, author: str = "GM") -> bool:
     """`save`, then `bring_home` with `author` when the turn ended the expedition;
     False, writing nothing, when `save` refuses."""
     if not save(repo, table):
@@ -133,7 +120,12 @@ def settle(repo: Repository, table: Table, author: str) -> bool:
     if table.ending:
         ended = expedition.with_sheets(table.expedition, table.pcs)
         bring_home(
-            repo, table.campaign, ended, table.now, author=author, policy=table.policy
+            repo,
+            table.campaign,
+            ended,
+            now=table.now,
+            author=author,
+            policy=table.policy,
         )
     return True
 
@@ -154,11 +146,11 @@ def _returned(
     paid, only when a player comes home alive."""
     survived = any(c.status != DEAD and c.hirer is None for c in pcs.values())
     if not (exp.done and survived):
-        return replace(exp, done=False), expedition.returned(srd(), exp, pcs)
+        return replace(exp, done=False), expedition.returned(exp, pcs)
     assert exp.target is not None  # only reaching the target sets `done`
-    paid = town.bounty(srd(), exp.target)
+    paid = town.bounty(exp.target)
     exp = expedition.add_xp(exp, paid.xp)
-    back = expedition.returned(srd(), exp, pcs)
+    back = expedition.returned(exp, pcs)
     return exp, loot.share(back, paid.cp).pcs
 
 
@@ -166,10 +158,10 @@ def bring_home(
     repo: Repository,
     campaign: str,
     exp: Expedition,
+    *,
     now: float,
     author: str = "GM",
-    *,
-    policy: TextPolicy,
+    policy: TextPolicy = TextPolicy(),
 ) -> bool:
     """Ends the active expedition at `now`: the party, as stored in `repo`, returns to
     town with its share of the xp, and of the bounty when its contract is done, and the
@@ -181,9 +173,7 @@ def bring_home(
     """
     ended = expedition.end(exp, now)
     ended, back = _returned(ended, _party(repo, campaign, ended))
-    entry = journal.entry(
-        author, expedition.summary(srd(), ended), ended.id, policy=policy
-    )
+    entry = journal.entry(author, expedition.summary(ended), ended.id, policy=policy)
     with repo.transaction():
         if not _write(repo, campaign, ended, back):
             return False

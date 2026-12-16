@@ -6,6 +6,24 @@ from collections.abc import Mapping
 from math import sqrt
 from typing import Any
 
+__all__ = [
+    "DIRECTIONS",
+    "FEATURES",
+    "TERRAIN",
+    "TERRAIN_NAMES",
+    "TOWN_HEX",
+    "Hex",
+    "HexError",
+    "bearing",
+    "direction",
+    "distance",
+    "explored",
+    "hex_item",
+    "neighbours",
+    "summary",
+    "way_home",
+]
+
 TERRAIN = "PFHMSW"
 TERRAIN_NAMES = {
     "P": "plains",

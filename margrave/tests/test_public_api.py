@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+PACKAGE_DIR = ROOT / "margrave"
 
 
 def _names(module_name: str) -> list[str]:
@@ -74,8 +75,56 @@ def test_every_repository_method_has_a_docstring():
     assert [name for name, value in methods.items() if not value.__doc__] == []
 
 
-def test_the_root_reexports_every_curated_module():
-    assert set(CURATED) <= set(_names("margrave"))
+def _defines_all(path: Path) -> bool:
+    return any(
+        isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets)
+        for node in ast.parse(path.read_text()).body
+    )
+
+
+def test_the_root_lists_exactly_the_modules_that_define_an_all():
+    defining = {
+        p.stem
+        for p in PACKAGE_DIR.glob("*.py")
+        if p.stem != "__init__" and _defines_all(p)
+    }
+    assert set(CURATED) == defining
+
+
+def test_the_root_lists_only_modules_and_the_names_a_host_passes_around():
+    others = set(_names("margrave")) - set(CURATED)
+    assert others == {"MemoryRepository", "Repository", "TextPolicy"}
+
+
+def _undocumented_members(cls) -> list[str]:
+    """The public methods and fields of a class whose source has no docstring."""
+    body = _definitions(cls)[cls.__name__].body
+    missing = []
+    for node, following in zip(body, [*body[1:], None], strict=True):
+        if isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+            if not inspect.getdoc(getattr(cls, node.name)):
+                missing.append(f"{cls.__name__}.{node.name}")
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and not node.target.id.startswith("_")
+        ):
+            note = following.value if isinstance(following, ast.Expr) else None
+            if not (isinstance(note, ast.Constant) and isinstance(note.value, str)):
+                missing.append(f"{cls.__name__}.{node.target.id}")
+    return missing
+
+
+@pytest.mark.parametrize("module_name", MODULES)
+def test_every_public_method_and_field_has_a_docstring(module_name):
+    module = importlib.import_module(module_name)
+    classes = [
+        obj
+        for obj in (getattr(module, n) for n in _names(module_name))
+        if inspect.isclass(obj) and obj.__module__ == module_name
+    ]
+    assert [m for cls in classes for m in _undocumented_members(cls)] == []
 
 
 def test_the_readme_example_imports_only_from_the_root():

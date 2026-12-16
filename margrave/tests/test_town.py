@@ -4,18 +4,18 @@ import pytest
 
 from margrave import characters, hexmap, loot, sites, town
 from margrave.characters import build
-from margrave.srd import SRD_DIR, Srd
+from margrave.srd import bundled
 
-srd = Srd.load(SRD_DIR)
+srd = bundled()
 
 
 def fighter(**changes):
-    return replace(build(srd, "Ada", "Human", "Fighter"), **changes)
+    return replace(build("Ada", "Human", "Fighter"), **changes)
 
 
 def test_terms_give_the_bearing_and_the_bounty_in_one_phrase():
-    assert town.terms(srd, (0, 1)) == "1 hex se, bounty 200 xp and 700 cp"
-    assert town.terms(srd, (-1, 1), (1, 0)) == "2 hexes w, bounty 200 xp and 700 cp"
+    assert town.terms((0, 1)) == "1 hex se, bounty 200 xp and 700 cp"
+    assert town.terms((-1, 1), (1, 0)) == "2 hexes w, bounty 200 xp and 700 cp"
 
 
 def test_town_name_is_stable_ascii_and_seed_dependent():
@@ -26,10 +26,10 @@ def test_town_name_is_stable_ascii_and_seed_dependent():
 
 
 ACTIONS = {
-    "inn": lambda c: town.inn(srd, c),
+    "inn": lambda c: town.inn(c),
     "temple": lambda c: town.temple(c),
-    "buy": lambda c: town.buy(srd, c, "Torch"),
-    "sell": lambda c: town.sell(srd, c, "Torch"),
+    "buy": lambda c: town.buy(c, "Torch"),
+    "sell": lambda c: town.sell(c, "Torch"),
 }
 
 
@@ -49,21 +49,21 @@ def test_actions_refuse_the_dead(action):
 
 def test_inn_rests_for_the_price():
     c = fighter(hp=1, money=town.INN_CP + 5)
-    rested = town.inn(srd, c)
+    rested = town.inn(c)
     assert rested.hp == c.hp_max
     assert rested.money == 5
 
 
 def test_inn_and_temple_refuse_short_money():
     with pytest.raises(town.TownError, match="afford"):
-        town.inn(srd, fighter(money=town.INN_CP - 1))
+        town.inn(fighter(money=town.INN_CP - 1))
     with pytest.raises(town.TownError, match="afford"):
         town.temple(fighter(money=town.TEMPLE_CP - 1))
 
 
 def test_inn_refuses_a_dying_pc():
     with pytest.raises(town.TownError):
-        town.inn(srd, fighter(status=characters.DYING, hp=0, money=1000))
+        town.inn(fighter(status=characters.DYING, hp=0, money=1000))
 
 
 def test_temple_heals_to_full_and_stabilises():
@@ -80,7 +80,7 @@ def test_temple_heals_to_full_and_stabilises():
 def test_buy_adds_gear_and_charges_srd_price():
     price = srd.equipment["gear"]["Torch"]["price_cp"]
     c = fighter(gear={}, money=price * 3)
-    bought = town.buy(srd, c, "Torch", 2)
+    bought = town.buy(c, "Torch", 2)
     assert bought.gear == {"Torch": 2}
     assert bought.money == price
 
@@ -88,17 +88,17 @@ def test_buy_adds_gear_and_charges_srd_price():
 def test_buy_refuses_unknown_item_short_money_and_bad_quantity():
     c = fighter(money=100000)
     with pytest.raises(town.TownError, match="nothing in town sells"):
-        town.buy(srd, c, "Vorpal Blade")
+        town.buy(c, "Vorpal Blade")
     with pytest.raises(town.TownError, match="afford"):
-        town.buy(srd, replace(c, money=0), "Plate armor")
+        town.buy(replace(c, money=0), "Plate armor")
     with pytest.raises(town.TownError, match="quantity"):
-        town.buy(srd, c, "Torch", 0)
+        town.buy(c, "Torch", 0)
 
 
 def test_buying_armor_changes_ac():
     c = fighter(gear={}, money=srd.equipment["armor"]["Plate armor"]["price_cp"])
     c = replace(c, ac=characters.armor_class(srd, c.class_, c.level, c.abilities, {}))
-    bought = town.buy(srd, c, "Plate armor")
+    bought = town.buy(c, "Plate armor")
     assert bought.ac == characters.armor_class(
         srd, c.class_, c.level, c.abilities, bought.gear
     )
@@ -107,7 +107,7 @@ def test_buying_armor_changes_ac():
 
 def test_buying_a_weapon_uses_the_weapon_price():
     price = srd.equipment["weapons"]["Dagger"]["price_cp"]
-    bought = town.buy(srd, fighter(gear={}, money=price), "Dagger")
+    bought = town.buy(fighter(gear={}, money=price), "Dagger")
     assert bought.gear == {"Dagger": 1}
     assert bought.money == 0
 
@@ -115,24 +115,24 @@ def test_buying_a_weapon_uses_the_weapon_price():
 def test_sell_pays_the_fixed_fraction_and_removes_the_item():
     price = srd.equipment["gear"]["Torch"]["price_cp"]
     c = fighter(gear={"Torch": 1}, money=0)
-    sold = town.sell(srd, c, "Torch")
+    sold = town.sell(c, "Torch")
     assert sold.gear == {}
     assert sold.money == price * town.SELL_PERCENT // 100
 
 
 def test_sell_keeps_the_remainder_and_refuses_what_is_not_held():
     c = fighter(gear={"Torch": 3}, money=0)
-    assert town.sell(srd, c, "Torch", 2).gear == {"Torch": 1}
+    assert town.sell(c, "Torch", 2).gear == {"Torch": 1}
     with pytest.raises(town.TownError, match="carry"):
-        town.sell(srd, c, "Torch", 4)
+        town.sell(c, "Torch", 4)
     with pytest.raises(town.TownError, match="carry"):
-        town.sell(srd, c, "Dagger")
+        town.sell(c, "Dagger")
 
 
 def test_selling_armor_recomputes_ac():
     c = fighter(gear={"Plate armor": 1})
     c = replace(c, ac=18)
-    sold = town.sell(srd, c, "Plate armor")
+    sold = town.sell(c, "Plate armor")
     assert sold.ac == characters.armor_class(
         srd, c.class_, c.level, c.abilities, sold.gear
     )
@@ -221,18 +221,18 @@ def test_board_never_offers_a_cleared_site():
 def test_bounty_xp_is_the_srd_xp_of_the_rings_cr_ceiling():
     for hex_ in ((1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0)):
         ceiling = hexmap.max_cr(hexmap.distance(hex_))
-        assert town.bounty(srd, hex_).xp == srd.monster_xp(ceiling)
-    assert town.bounty(srd, (1, 0)).xp == 200
-    assert town.bounty(srd, (6, 0)).xp == 700
+        assert town.bounty(hex_).xp == srd.monster_xp(ceiling)
+    assert town.bounty((1, 0)).xp == 200
+    assert town.bounty((6, 0)).xp == 700
 
 
 def test_bounty_coin_is_the_mean_of_the_tiers_loot_roll():
     for hex_ in ((1, 0), (3, 0), (5, 0)):
         tier = hexmap.max_cr(hexmap.distance(hex_))
-        assert town.bounty(srd, hex_).cp == loot.mean_cp(tier)
-    assert town.bounty(srd, (1, 0)).cp == 700
+        assert town.bounty(hex_).cp == loot.mean_cp(tier)
+    assert town.bounty((1, 0)).cp == 700
 
 
 def test_the_town_has_no_bounty():
     with pytest.raises(hexmap.HexError):
-        town.bounty(srd, hexmap.TOWN_HEX)
+        town.bounty(hexmap.TOWN_HEX)

@@ -6,6 +6,12 @@ from zoneinfo import ZoneInfo
 
 from margrave.text import TextPolicy, printable
 
+__all__ = [
+    "JournalError",
+    "entry",
+    "line",
+]
+
 MAX_CHARS = 300
 
 
@@ -19,7 +25,7 @@ def entry(
     expedition: str | None,
     author_handle: str = "",
     *,
-    policy: TextPolicy,
+    policy: TextPolicy = TextPolicy(),
 ) -> dict[str, Any]:
     if not text.strip():
         raise JournalError("journal text is empty")

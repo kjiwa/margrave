@@ -4,11 +4,12 @@ from fractions import Fraction
 
 import pytest
 
-from margrave import actions, encounters, expedition, hexmap, sites, table
-from margrave.characters import build, modifier, uses_max
-from margrave.tests.support import SRD, TEXT, ScriptedRng
+from margrave import actions, encounters, hexmap, sites, testing
+from margrave.characters import modifier, uses_max
+from margrave.srd import bundled
+from margrave.testing import NOW, ScriptedRng
+from margrave.tests.support import SRD, TEXT
 
-NOW = 1_800_000_000.0
 KOBOLD = {"id": "kobold-1", "name": "Kobold", "hp": 5, "hp_max": 5}
 GOBLIN = {"id": "goblin-1", "name": "Goblin", "hp": 30, "hp_max": 30}
 OGRE = {"id": "ogre-1", "name": "Ogre", "hp": 59, "hp_max": 59}
@@ -17,27 +18,11 @@ ANY_DIE = (2, 4, 6, 8, 10, 12, 18, 20, 100)
 
 
 def pc(cls="Fighter", name="ada", **changes):
-    return replace(build(SRD, name, "Human", cls), **changes)
+    return testing.character(cls, name, **changes)
 
 
-def make(rng=None, pcs=None, actors=("ada",), foes=(), here=(0, 0), **changes):
-    party = pcs or {"ada": pc(), "bob": pc(name="bob")}
-    exp = expedition.propose("0001", "ada", "find the tower", [], policy=TEXT)
-    for handle in list(party)[1:]:
-        if not handle.startswith(expedition.HIRE_PREFIX):
-            exp = expedition.join(exp, handle, [])
-    exp = replace(exp, status="active", started=NOW, hex=here, foes=tuple(foes))
-    return table.Table(
-        campaign="west",
-        seed=7,
-        rng=rng or ScriptedRng(),
-        now=NOW,
-        expedition=replace(exp, **changes),
-        pcs=party,
-        hexes={},
-        actors=frozenset(actors),
-        policy=TEXT,
-    )
+def make(*args, **kwargs):
+    return replace(testing.table_with(*args, **kwargs), policy=TEXT)
 
 
 def run(t, name, **args):
@@ -786,7 +771,7 @@ def test_a_multiattack_foe_uses_each_listed_attack_once():
 
 
 def test_a_multiattack_naming_an_attack_twice_allows_it_twice(monkeypatch):
-    monkeypatch.setitem(actions.srd().monsters["Owlbear"], "multiattack", ["Claws"] * 2)
+    monkeypatch.setitem(bundled().monsters["Owlbear"], "multiattack", ["Claws"] * 2)
     owlbear = actions.spawn("Owlbear", 1)
     t = make(Steady(), actors=(), foes=(owlbear,))
     claws = {"foe": "owlbear-1", "attack": "Claws", "pc": "bob"}

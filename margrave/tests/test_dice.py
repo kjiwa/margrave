@@ -1,7 +1,7 @@
 import pytest
 
 from margrave import dice
-from margrave.tests.support import ScriptedRng
+from margrave.testing import ScriptedRng
 
 
 @pytest.mark.parametrize(

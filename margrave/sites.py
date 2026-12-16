@@ -6,6 +6,14 @@ from typing import Any
 
 from margrave import hexmap
 
+__all__ = [
+    "KINDS",
+    "Site",
+    "SiteError",
+    "cleared",
+    "site",
+]
+
 KINDS = ("approach", "challenge", "sanctum")
 ADJECTIVES = (
     "Ashen",

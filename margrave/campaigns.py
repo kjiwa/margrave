@@ -8,7 +8,7 @@ from margrave.expedition import ACTIVE, DONE, Expedition
 from margrave.hexmap import Hex
 from margrave.repository import Repository
 
-__all__ = ["create_expedition", "open_expedition", "save_expedition", "seed"]
+__all__ = ["open_expedition", "seed"]
 
 
 def seed(repo: Repository, campaign: str) -> int:

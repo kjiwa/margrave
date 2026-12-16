@@ -3,13 +3,13 @@ from random import Random
 
 from margrave import characters, dice, loot
 from margrave.characters import build
-from margrave.srd import SRD_DIR, Srd
+from margrave.srd import bundled
 
-srd = Srd.load(SRD_DIR)
+srd = bundled()
 
 
 def party(*names, **changes):
-    return {n: replace(build(srd, n, "Human", "Fighter"), **changes) for n in names}
+    return {n: replace(build(n, "Human", "Fighter"), **changes) for n in names}
 
 
 def test_a_tier_pays_its_dice_times_the_coin_unit():

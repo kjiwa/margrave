@@ -4,7 +4,7 @@ import pytest
 
 from margrave import campaigns, expedition
 from margrave.characters import Character, build
-from margrave.tests.support import CAMPAIGN, SRD, TEXT, memory_repository
+from margrave.tests.support import CAMPAIGN, TEXT, memory_repository
 
 
 @pytest.fixture
@@ -13,7 +13,7 @@ def repo():
 
 
 def sheet(name="Ada"):
-    return build(SRD, name, "Human", "Fighter")
+    return build(name, "Human", "Fighter")
 
 
 def proposed(repo, *party, target=None):

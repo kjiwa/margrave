@@ -4,15 +4,18 @@ import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cache
 from pathlib import Path
 from typing import Any, NoReturn
 
 from margrave.dice import SIDES, DiceError, parse
 
-__all__ = ["SRD_DIR", "Srd", "SrdError"]
+__all__ = ["EFFECTS", "Srd", "SrdError", "bundled"]
 
 SRD_DIR = Path(__file__).parent / "srd"
 """The directory of the SRD slice shipped with the package."""
+EFFECTS = ("damage", "heal", "pool")
+"""The keys of a spell that say what it does, in the order the rules read them."""
 ABILITIES = ("str", "dex", "con", "int", "wis", "cha")
 LEVELS = 5
 SPELL_CLASSES = ("Cleric", "Wizard")
@@ -469,3 +472,9 @@ class Srd:
                 xp: int = monster["xp"]
                 return xp
         raise SrdError(f"no monster has CR {cr}")
+
+
+@cache
+def bundled() -> Srd:
+    """The SRD slice shipped with the package, loaded once."""
+    return Srd.load(SRD_DIR)

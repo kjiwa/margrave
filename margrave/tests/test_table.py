@@ -3,9 +3,9 @@ from random import Random
 
 import pytest
 
-from margrave import campaigns, expedition, table
+from margrave import actions, campaigns, expedition, hexmap, table, testing
 from margrave.characters import Character, build
-from margrave.tests.support import CAMPAIGN, SRD, TEXT, away_in, memory_repository
+from margrave.tests.support import CAMPAIGN, TEXT, memory_repository
 
 HOUR = 3600.0
 NOW = 1_800_000_000.0
@@ -17,15 +17,9 @@ def repo():
 
 
 def loaded(repo, **kwargs):
-    exp = away_in(repo, NOW - HOUR, **kwargs)
+    exp = testing.party_away(repo, CAMPAIGN, NOW - HOUR, **kwargs)
     return table.load(
-        repo,
-        CAMPAIGN,
-        exp,
-        Random(1),
-        NOW,
-        frozenset({"ada"}),
-        policy=TEXT,
+        repo, CAMPAIGN, exp, rng=Random(1), now=NOW, actors=["ada"], policy=TEXT
     )
 
 
@@ -39,18 +33,10 @@ def test_load_reads_the_campaign_party_and_hexes(repo):
     assert not t.ending
 
 
-def test_stamp_marks_the_turn_and_clears_a_pause(repo):
-    t = loaded(repo)
-    paused = replace(t, expedition=expedition.pause(t.expedition))
-    assert paused.expedition.paused
-    stamped = table.stamp(paused).expedition
-    assert (stamped.last_turn, stamped.paused) == (NOW, False)
-
-
 def test_load_leaves_out_pcs_that_are_not_in_the_party(repo):
-    exp = away_in(repo, NOW, party=("ada",))
-    repo.create_pc(CAMPAIGN, "cy", build(SRD, "cy", "Human", "Fighter").item())
-    t = table.load(repo, CAMPAIGN, exp, Random(1), NOW, frozenset(), policy=TEXT)
+    exp = testing.party_away(repo, CAMPAIGN, NOW, party=("ada",))
+    repo.create_pc(CAMPAIGN, "cy", build("cy", "Human", "Fighter").item())
+    t = table.load(repo, CAMPAIGN, exp, rng=Random(1), now=NOW, actors=[])
     assert list(t.pcs) == ["ada"]
 
 
@@ -80,12 +66,12 @@ def test_save_writes_only_touched_hexes(repo):
 
 def test_bring_home_ends_the_expedition_returns_the_party_and_writes_the_journal(repo):
     t = loaded(repo)
-    table.bring_home(repo, CAMPAIGN, t.expedition, NOW, policy=TEXT)
+    table.bring_home(repo, CAMPAIGN, t.expedition, now=NOW, policy=TEXT)
     done = repo.expeditions(CAMPAIGN)[t.expedition.id]
     assert done.status == expedition.DONE
     assert Character.from_item(repo.pc(CAMPAIGN, "bob")).expedition is None
     (entry,) = repo.journal(CAMPAIGN, 5)
-    assert entry["text"] == expedition.summary(SRD, done)
+    assert entry["text"] == expedition.summary(done)
     assert entry["author"] == "GM"
 
 
@@ -95,7 +81,7 @@ def test_bring_home_uses_explicit_author(repo):
         repo,
         CAMPAIGN,
         t.expedition,
-        NOW,
+        now=NOW,
         author="Guest123",
         policy=TEXT,
     )
@@ -118,7 +104,7 @@ def test_bring_home_pays_the_bounty_of_a_done_contract_to_the_living(repo):
         h: Character.from_item(repo.pc(CAMPAIGN, h)) for h in ("ada", "bob", "cy")
     }
 
-    assert table.bring_home(repo, CAMPAIGN, exp, NOW, policy=TEXT)
+    assert table.bring_home(repo, CAMPAIGN, exp, now=NOW, policy=TEXT)
 
     after = {h: Character.from_item(repo.pc(CAMPAIGN, h)) for h in before}
     assert after["ada"].xp - before["ada"].xp == (100 + 200) // 2
@@ -130,7 +116,7 @@ def test_bring_home_pays_the_bounty_of_a_done_contract_to_the_living(repo):
     saved = repo.expeditions(CAMPAIGN)[exp.id]
     assert saved.xp == 300
     (entry,) = repo.journal(CAMPAIGN, 5)
-    assert entry["text"] == expedition.summary(SRD, saved)
+    assert entry["text"] == expedition.summary(saved)
     assert "Contract completed: the bounty paid 200 xp and 700 cp." in entry["text"]
 
 
@@ -138,7 +124,7 @@ def test_bring_home_pays_a_contract_that_was_not_done_nothing(repo):
     exp = contracted(repo, False)
     before = Character.from_item(repo.pc(CAMPAIGN, "ada"))
 
-    assert table.bring_home(repo, CAMPAIGN, exp, NOW, policy=TEXT)
+    assert table.bring_home(repo, CAMPAIGN, exp, now=NOW, policy=TEXT)
 
     after = Character.from_item(repo.pc(CAMPAIGN, "ada"))
     assert after.xp - before.xp == 100 // 2
@@ -156,7 +142,7 @@ def test_a_done_contract_pays_nothing_when_nobody_comes_home_alive(repo):
         dead = replace(Character.from_item(repo.pc(CAMPAIGN, handle)), status="dead")
         repo.put_pc(CAMPAIGN, handle, dead.item())
 
-    assert table.bring_home(repo, CAMPAIGN, exp, NOW, policy=TEXT)
+    assert table.bring_home(repo, CAMPAIGN, exp, now=NOW, policy=TEXT)
 
     saved = repo.expeditions(CAMPAIGN)[exp.id]
     assert saved.xp == 100
@@ -166,6 +152,102 @@ def test_a_done_contract_pays_nothing_when_nobody_comes_home_alive(repo):
 
 
 def test_load_names_a_campaign_that_does_not_exist(repo):
-    exp = away_in(repo, NOW - HOUR)
+    exp = testing.party_away(repo, CAMPAIGN, NOW - HOUR)
     with pytest.raises(LookupError, match="no campaign 'nope'"):
-        table.load(repo, "nope", exp, Random(1), NOW, frozenset(), policy=TEXT)
+        table.load(repo, "nope", exp, rng=Random(1), now=NOW, policy=TEXT)
+
+
+def test_load_answers_for_the_whole_party_and_its_hirelings_by_default(repo):
+    exp = testing.hired(repo, CAMPAIGN, testing.party_away(repo, CAMPAIGN, NOW))
+    t = table.load(repo, CAMPAIGN, exp, rng=Random(1), now=NOW)
+    assert t.actors == frozenset({"ada", "bob", "hire:1"})
+
+
+def test_load_takes_any_iterable_of_handles_for_the_actors(repo):
+    exp = testing.hired(repo, CAMPAIGN, testing.party_away(repo, CAMPAIGN, NOW))
+    t = table.load(
+        repo, CAMPAIGN, exp, rng=Random(1), now=NOW, actors=(h for h in ["bob"])
+    )
+    assert t.actors == frozenset({"bob"})
+    t = table.load(repo, CAMPAIGN, exp, rng=Random(1), now=NOW, actors={"ada"})
+    assert t.actors == frozenset({"ada", "hire:1"})
+
+
+def test_load_without_a_policy_names_no_one_and_types_words_joined(repo):
+    exp = testing.party_away(repo, CAMPAIGN, NOW)
+    t = table.load(repo, CAMPAIGN, exp, rng=Random(1), now=NOW)
+    assert not t.policy.names_someone("@anyone 555 123 4567")
+    assert t.policy.command("long", "rest") == "long rest"
+
+
+def test_save_writes_what_a_resolved_action_changed(repo):
+    t = loaded(repo)
+    t, made = actions.call(t, "roll", {"dice": "1d4"})
+    assert made.ok and table.save(repo, t)
+    saved = repo.expeditions(CAMPAIGN)[t.expedition.id]
+    assert saved.log == t.expedition.log
+    assert saved.last_turn == NOW
+
+
+def test_settle_saves_and_leaves_the_expedition_going_unless_the_turn_ended_it(repo):
+    t = loaded(repo)
+    t, _ = actions.call(t, "roll", {"dice": "1d4"})
+    assert table.settle(repo, t)
+    stored = repo.expeditions(CAMPAIGN)[t.expedition.id]
+    assert (stored.status, stored.log) == (expedition.ACTIVE, t.expedition.log)
+    assert repo.journal(CAMPAIGN, 5) == []
+
+
+def test_settle_brings_the_party_home_when_the_turn_ended_the_expedition(repo):
+    t = loaded(repo)
+    t, made = actions.call(t, "end_expedition", {})
+    assert made.ok and t.ending
+    assert table.settle(repo, t, author="Guest123")
+    assert repo.expeditions(CAMPAIGN)[t.expedition.id].status == expedition.DONE
+    assert Character.from_item(repo.pc(CAMPAIGN, "bob")).expedition is None
+    (entry,) = repo.journal(CAMPAIGN, 5)
+    assert entry["author"] == "Guest123"
+
+
+def test_settle_names_the_game_master_as_the_default_author(repo):
+    t, _ = actions.call(loaded(repo), "end_expedition", {})
+    assert table.settle(repo, t)
+    assert [e["author"] for e in repo.journal(CAMPAIGN, 5)] == ["GM"]
+
+
+def test_settle_writes_nothing_when_the_expedition_can_no_longer_be_saved(repo):
+    t, _ = actions.call(loaded(repo), "end_expedition", {})
+    assert table.bring_home(repo, CAMPAIGN, t.expedition, now=NOW)
+    assert not table.settle(repo, t)
+    assert len(repo.journal(CAMPAIGN, 5)) == 1
+
+
+def test_contracts_are_the_nearest_sites_not_cleared_and_not_taken(repo):
+    seed = campaigns.seed(repo, CAMPAIGN)
+    board = table.contracts(repo, CAMPAIGN)
+    assert len(board) == 3
+    assert all(hexmap.feature(seed, *c.hex) for c in board)
+    assert [c.hex for c in board] == sorted(
+        (c.hex for c in board), key=lambda h: (hexmap.distance(h), h)
+    )
+    first, second = board[0], board[1]
+    repo.put_hex(CAMPAIGN, *first.hex, {"stage": 3})
+    after_clearing = table.contracts(repo, CAMPAIGN)
+    assert first.hex not in [c.hex for c in after_clearing]
+    assert second.hex in [c.hex for c in after_clearing]
+
+
+def test_a_contract_an_open_expedition_has_taken_is_off_the_board(repo):
+    taken = table.contracts(repo, CAMPAIGN)[0]
+    repo.create_pc(CAMPAIGN, "ada", build("Ada", "Human", "Fighter").item())
+    campaigns.create_expedition(
+        repo,
+        CAMPAIGN,
+        expedition.propose("", "ada", taken.goal, [], taken.hex),
+    )
+    assert taken.hex not in [c.hex for c in table.contracts(repo, CAMPAIGN)]
+
+
+def test_contracts_name_a_campaign_that_does_not_exist(repo):
+    with pytest.raises(LookupError, match="no campaign 'nope'"):
+        table.contracts(repo, "nope")

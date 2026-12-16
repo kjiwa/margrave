@@ -39,3 +39,8 @@ def test_line_shows_local_time_author_and_text():
     item = journal.entry("ada", "Found the tower.", "0001", policy=TEXT)
     line = journal.line(item, 1_800_000_000.0, ZoneInfo("UTC"))
     assert line == "01-15 08:00 ada: Found the tower."
+
+
+def test_an_entry_without_a_policy_names_no_one():
+    item = journal.entry("GM", "call 555 123 4567", None)
+    assert item["text"] == "call 555 123 4567"

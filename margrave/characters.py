@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from margrave.srd import Srd
+from margrave.srd import Srd, bundled
 from margrave.text import printable
 
 __all__ = [
@@ -19,7 +19,7 @@ __all__ = [
 
 STANDARD_ARRAY = (15, 14, 13, 12, 10, 8)
 START_MONEY_CP = 1000
-# Operator decision: a hireling takes half a player's share of xp and coin.
+# A hireling takes half a player's share of xp and coin.
 PLAYER_SHARES = 2
 HIRELING_SHARES = 1
 ALIVE = "alive"
@@ -137,11 +137,12 @@ def _abilities(
     return {key: score + race["abilities"].get(key, 0) for key, score in scores.items()}
 
 
-def build(srd: Srd, name: str, race: str, class_: str) -> Character:
+def build(name: str, race: str, class_: str) -> Character:
     """A new level 1 character of `race` and `class_`, with the standard array and the
-    class's starting gear. Raises `CharacterError` for a race or class not in `srd`, or
+    class's starting gear. Raises `CharacterError` for a race or class the SRD slice lacks, or
     a name that is empty or not printable ASCII.
     """
+    srd = bundled()
     if not name.strip() or not printable(name):
         raise CharacterError("a name is not empty and is printable ASCII")
     if race not in srd.races:

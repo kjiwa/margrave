@@ -17,17 +17,29 @@ from typing import Any, NamedTuple
 from margrave import actions, rules
 from margrave.actions import BONUSED, TURN, Call
 from margrave.characters import ALIVE, DYING, STABLE, Character
-from margrave.table import Table, srd
+from margrave.srd import bundled
+from margrave.table import Table
+
+__all__ = [
+    "Act",
+    "begin_free",
+    "end_free",
+    "free_call",
+    "hit_dice_to_spend",
+    "pass_by",
+    "take_turn",
+    "weapons",
+]
 
 
 class Act(NamedTuple):
-    tool: str
+    action: str
     args: dict[str, Any]
 
 
 def weapons(character: Character) -> list[str]:
     """The weapons carried, the class's own first."""
-    return [name for name in character.gear if name in srd().equipment["weapons"]]
+    return [name for name in character.gear if name in bundled().equipment["weapons"]]
 
 
 def hit_dice_to_spend(character: Character) -> int:
@@ -38,8 +50,8 @@ def hit_dice_to_spend(character: Character) -> int:
 SNEAK_PROPERTY, SNEAK_KIND = "finesse", "ranged"
 # The states in which a hireling shares its hirer's rest; a long rest needs 1 hit point.
 RESTERS = {"rest": (ALIVE, STABLE), "long_rest": (ALIVE,)}
-MOVE = "move"  # the tool that travels: SRD 5.1 lets a turn move and also act
-INFLICTED = ("damage", "foe_attack")  # tools whose `pc` is the one acted on
+MOVE = "move"  # the action that travels: SRD 5.1 lets a turn move and also act
+INFLICTED = ("damage", "foe_attack")  # actions whose `pc` is the one acted on
 # In `Table.acted`: the speaker took a turn in this GM turn, whose tallies then outlast
 # a round that another speaker closes.
 DID = "did"
@@ -96,8 +108,8 @@ def take_turn(board: Table, handle: str, act: Act) -> Played:
 def _turn(board: Table, handle: str, act: Act) -> Played:
     status = board.pcs[handle].status
     taken = handle in had_turn(board)
-    saving = status == DYING and act.tool == "death_save"
-    again = taken and act.tool != MOVE and (status == ALIVE or saving)
+    saving = status == DYING and act.action == "death_save"
+    again = taken and act.action != MOVE and (status == ALIVE or saving)
     if not (saving or (status == DYING and not taken)):
         refused = _refusal(board, handle, act, again)
         if refused:
@@ -285,7 +297,7 @@ def _heal(board: Table, key: str, character: Character) -> Played:
     one to heal or nothing to heal with."""
     fallen = [k for k, c in board.pcs.items() if c.status in (DYING, STABLE)]
     for name in character.spells if fallen else ():
-        spell = srd().spells[name]
+        spell = bundled().spells[name]
         if "heal" not in spell or spell["casting_time"] not in (
             actions.CAST_ACTION,
             actions.CAST_BONUS,
@@ -303,7 +315,7 @@ def _heal(board: Table, key: str, character: Character) -> Played:
 def _foes_attack(board: Table) -> Played:
     calls: list[Call] = []
     for foe in board.expedition.foes:
-        monster = srd().monsters[foe["name"]]
+        monster = bundled().monsters[foe["name"]]
         for attack in monster.get("multiattack") or [monster["attacks"][0]["name"]]:
             targets = [k for k, c in board.pcs.items() if c.status == ALIVE]
             if not targets:
@@ -316,9 +328,9 @@ def _foes_attack(board: Table) -> Played:
 
 def _sneaks(board: Table, key: str, character: Character, weapon: str) -> bool:
     """A rogue's Sneak Attack, which needs an ally standing by to distract the foe."""
-    data = srd().equipment["weapons"][weapon]
+    data = bundled().equipment["weapons"][weapon]
     return (
-        rules.has_sneak_attack(srd(), character)
+        rules.has_sneak_attack(bundled(), character)
         and (SNEAK_PROPERTY in data["properties"] or data["kind"] == SNEAK_KIND)
         and any(k != key and c.status == ALIVE for k, c in board.pcs.items())
     )
@@ -328,7 +340,7 @@ def _attack(board: Table, key: str, weapon: str, aimed: str | None) -> Played:
     """The attacks of one action, on `aimed` while it stands and then on the next foe."""
     calls: list[Call] = []
     character = board.pcs[key]
-    for _ in range(rules.attacks_per_action(srd(), character)):
+    for _ in range(rules.attacks_per_action(bundled(), character)):
         standing = [f["id"] for f in board.expedition.foes]
         if not standing:
             break
@@ -347,28 +359,30 @@ def _attack(board: Table, key: str, weapon: str, aimed: str | None) -> Played:
 
 def _rest(board: Table, handle: str, act: Act) -> Played:
     """The player's short or long rest, and their hirelings' with it."""
-    board, made = actions.call(board, act.tool, act.args)
+    board, made = actions.call(board, act.action, act.args)
     calls = [made]
     if not made.ok:
         return board, calls
     for key, character in board.pcs.items():
-        if character.hirer != handle or character.status not in RESTERS[act.tool]:
+        if character.hirer != handle or character.status not in RESTERS[act.action]:
             continue
-        board, made = actions.call(board, act.tool, _hireling_rest(act, key, character))
+        board, made = actions.call(
+            board, act.action, _hireling_rest(act, key, character)
+        )
         calls.append(made)
     return board, calls
 
 
 def _hireling_rest(act: Act, key: str, character: Character) -> dict[str, Any]:
-    if act.tool == "long_rest":
+    if act.action == "long_rest":
         return {"pc": key}
     return {"pc": key, "hit_dice": hit_dice_to_spend(character)}
 
 
 def _perform(board: Table, handle: str, act: Act) -> Played:
-    if act.tool == "attack":
+    if act.action == "attack":
         return _attack(board, handle, act.args["weapon"], act.args["foe"])
-    if act.tool in RESTERS:
+    if act.action in RESTERS:
         return _rest(board, handle, act)
-    board, made = actions.call(board, act.tool, act.args)
+    board, made = actions.call(board, act.action, act.args)
     return board, [made]

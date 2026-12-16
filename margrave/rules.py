@@ -19,7 +19,7 @@ from margrave.characters import (
     uses_max,
 )
 from margrave.dice import D20, Dice, Roll, d20, parse, roll
-from margrave.srd import ABILITIES, Srd
+from margrave.srd import ABILITIES, EFFECTS, Srd
 
 SKILLS = {
     "Acrobatics": "dex",
@@ -46,7 +46,6 @@ DEATH_SAVES = 3
 ASI_LEVEL = 4
 ASI_POINTS = 2
 MAX_SCORE = 20
-EFFECTS = ("damage", "heal", "pool")
 USABLE_FEATURES = ("Second Wind", "Action Surge", "Preserve Life")
 USE_POOL = {"Preserve Life": "Channel Divinity"}
 

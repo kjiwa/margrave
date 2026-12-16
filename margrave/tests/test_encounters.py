@@ -5,7 +5,8 @@ import pytest
 
 from margrave import actions, encounters, hexmap, rules
 from margrave.characters import build
-from margrave.tests.support import SRD, ScriptedRng
+from margrave.testing import ScriptedRng
+from margrave.tests.support import SRD
 from margrave.tests.test_actions import ANY_DIE, at_site, explore, make, pc
 
 MODERATE = (50, 100, 150, 250, 500)
@@ -115,7 +116,7 @@ SPIDER = {"id": "giant-spider-1", "name": "Giant Spider", "hp": 26, "hp_max": 26
 
 
 def bite(rolls):
-    target = replace(build(SRD, "Ada", "Human", "Fighter"), hp=40, hp_max=40)
+    target = replace(build("Ada", "Human", "Fighter"), hp=40, hp_max=40)
     return rules.monster_attack(
         SRD, "Giant Spider", "Bite", target, ScriptedRng(*rolls, sides=ANY_DIE)
     )

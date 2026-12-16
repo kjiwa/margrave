@@ -7,19 +7,25 @@ from typing import Any
 from margrave import characters, rules, town
 from margrave.characters import ALIVE, Character
 from margrave.hexmap import Hex
-from margrave.srd import Srd
+from margrave.srd import bundled
 from margrave.text import TextPolicy, printable
 
 __all__ = [
     "ACTIVE",
     "DONE",
+    "MAX_HIRELINGS",
     "PROPOSED",
     "Expedition",
     "ExpeditionError",
-    "join",
-    "leave",
-    "propose",
-    "start",
+    "hired",
+    "hired_by",
+    "hirelings_of",
+    "idle_limit",
+    "idle_since",
+    "idle_text",
+    "outcome",
+    "summary",
+    "with_sheets",
 ]
 
 PROPOSED = "proposed"
@@ -63,7 +69,7 @@ class Expedition:
     hirelings: dict[str, Any] = field(default_factory=dict)
     departed: dict[str, Any] = field(
         default_factory=dict
-    )  # kept for `forget` to find the names
+    )  # keeps the numbers of dismissed hirelings from being reused
     camped: tuple[str, ...] = ()  # who has had a long rest on this expedition
     last_turn: float | None = None
     paused: bool = False  # the budget closed the table; ends at the next party turn
@@ -112,7 +118,7 @@ def propose(
     target: Hex | None = None,
     name: str | None = None,
     *,
-    policy: TextPolicy,
+    policy: TextPolicy = TextPolicy(),
 ) -> Expedition:
     """A proposed expedition with `leader` as its whole party.
 
@@ -295,9 +301,7 @@ def add_log(exp: Expedition, line: str) -> Expedition:
     return replace(exp, log=(exp.log + (line,))[-LOG_MAX:])
 
 
-def returned(
-    srd: Srd, exp: Expedition, pcs: Mapping[str, Character]
-) -> dict[str, Character]:
+def returned(exp: Expedition, pcs: Mapping[str, Character]) -> dict[str, Character]:
     """The party back in town; the expedition's xp splits by shares among the living.
     A hireling's share is not paid out."""
     _require_status(exp, DONE)
@@ -309,20 +313,20 @@ def returned(
     for handle, character in pcs.items():
         character = replace(rules.brought_home(character), expedition=None)
         if character.status != characters.DEAD and character.hirer is None:
-            character = rules.gain_xp(srd, character, share)
+            character = rules.gain_xp(bundled(), character, share)
         back[handle] = character
     return back
 
 
-def outcome(srd: Srd, exp: Expedition) -> str:
+def outcome(exp: Expedition) -> str:
     size = len(exp.party) + len(exp.hirelings)
     text = f"{size} in the party, {len(exp.log)} log entries, {exp.xp} xp."
     if not exp.done:
         return text
     assert exp.target is not None  # only reaching the target sets `done`
-    paid = town.bounty(srd, exp.target)
+    paid = town.bounty(exp.target)
     return f"{text} Contract completed: the bounty paid {paid.xp} xp and {paid.cp} cp."
 
 
-def summary(srd: Srd, exp: Expedition) -> str:
-    return f"Expedition {exp.id}: {exp.goal}. {outcome(srd, exp)}"
+def summary(exp: Expedition) -> str:
+    return f"Expedition {exp.id}: {exp.goal}. {outcome(exp)}"
