@@ -1,11 +1,9 @@
 name: python
 
-# Core tests alone, then every test beside camosur. No AWS credentials are needed.
-
 on:
   pull_request:
   push:
-    branches: [main, master]
+    branches: [main]
     paths:
       - 'margrave/**'
       - 'scripts/**'
@@ -40,20 +38,6 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: pip install .
-      - run: mypy margrave --exclude '(^|/)(tests|camosur)/'
-      - run: pytest margrave/tests
-
-  camosur:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
-      - run: pip install -e '.[camosur]' 'camosur[all]'
       - run: mypy margrave
       - run: pytest
       - run: sh scripts/ci-wheel.sh

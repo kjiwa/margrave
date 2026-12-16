@@ -82,7 +82,7 @@ def test_join_seats_the_handle_and_refuses_a_second_expedition(repo):
 def test_leaving_before_the_start_refunds_the_wage_of_the_hirelings(repo):
     exp = hire_in(repo, proposed(repo, "ada", "bob"))
     me = Character.from_item(repo.pc(CAMPAIGN, "ada"))
-    assert roster.leave(repo, TEXT, CAMPAIGN, exp, "ada", me, NOW, "camosur")
+    assert roster.leave(repo, TEXT, CAMPAIGN, exp, "ada", me, NOW, "GM")
     left = in_repo(repo, exp)
     assert (left.party, left.leader) == (("bob",), "bob")
     assert left.hirelings == {}
@@ -96,7 +96,7 @@ def test_leaving_an_active_expedition_goes_home_with_no_xp(repo):
     exp = away_in(repo, NOW - HOUR)
     me = Character.from_item(repo.pc(CAMPAIGN, "ada"))
     assert me.expedition == exp.id
-    assert roster.leave(repo, TEXT, CAMPAIGN, exp, "ada", me, NOW, "camosur")
+    assert roster.leave(repo, TEXT, CAMPAIGN, exp, "ada", me, NOW, "GM")
     assert in_repo(repo, exp).party == ("bob",)
     gone = Character.from_item(repo.pc(CAMPAIGN, "ada"))
     assert (gone.expedition, gone.xp) == (None, 0)
@@ -106,11 +106,11 @@ def test_leaving_an_active_expedition_goes_home_with_no_xp(repo):
 def test_the_last_one_to_leave_an_active_expedition_ends_it(repo):
     exp = away_in(repo, NOW - HOUR, party=("ada",))
     me = Character.from_item(repo.pc(CAMPAIGN, "ada"))
-    assert roster.leave(repo, TEXT, CAMPAIGN, exp, "ada", me, NOW, "camosur")
+    assert roster.leave(repo, TEXT, CAMPAIGN, exp, "ada", me, NOW, "GM")
     ended = in_repo(repo, exp)
     assert (ended.status, ended.party) == (expedition.DONE, ())
     (entry,) = repo.journal(CAMPAIGN, 5)
-    assert entry["author"] == "camosur"
+    assert entry["author"] == "GM"
 
 
 def test_start_sends_the_party_away(repo):
@@ -130,9 +130,7 @@ def test_start_returns_none_beside_an_active_expedition(repo):
 def test_start_refuses_a_contract_whose_site_was_cleared_meanwhile(repo):
     exp = proposed(repo, "ada", target=(-1, 1))
     repo.put_hex(CAMPAIGN, -1, 1, {"stage": 3})
-    with pytest.raises(
-        RosterError, match='is already cleared; "!dnd expedition leave"'
-    ):
+    with pytest.raises(RosterError, match='is already cleared; "expedition leave"'):
         roster.start(repo, TEXT, CAMPAIGN, exp, NOW)
     assert in_repo(repo, exp).status == expedition.PROPOSED
 
@@ -193,23 +191,20 @@ def test_pause_marks_an_active_expedition_and_leaves_a_proposed_one(repo):
 
 def test_upkeep_pauses_while_closed_and_never_times_out_a_paused_expedition(repo):
     exp = away_in(repo, NOW)
-    assert (
-        roster.upkeep(repo, TEXT, CAMPAIGN, NOW + 99 * HOUR, "camosur", closed=True)
-        == []
-    )
+    assert roster.upkeep(repo, TEXT, CAMPAIGN, NOW + 99 * HOUR, "GM", closed=True) == []
     assert in_repo(repo, exp).paused
     assert in_repo(repo, exp).status == expedition.ACTIVE
 
 
 def test_upkeep_brings_home_an_expedition_idle_past_the_limit(repo):
     exp = away_in(repo, NOW)
-    quiet = roster.upkeep(repo, TEXT, CAMPAIGN, NOW + HOUR, "camosur", closed=False)
+    quiet = roster.upkeep(repo, TEXT, CAMPAIGN, NOW + HOUR, "GM", closed=False)
     assert quiet == []
-    gone = roster.upkeep(repo, TEXT, CAMPAIGN, NOW + 4 * HOUR, "camosur", closed=False)
+    gone = roster.upkeep(repo, TEXT, CAMPAIGN, NOW + 4 * HOUR, "GM", closed=False)
     assert [e.id for e in gone] == [exp.id]
     assert in_repo(repo, exp).status == expedition.DONE
     (entry,) = repo.journal(CAMPAIGN, 5)
-    assert entry["author"] == "camosur"
+    assert entry["author"] == "GM"
 
 
 def test_abandon_ends_what_the_handle_is_alone_in(repo):
@@ -236,7 +231,7 @@ def test_abandon_reports_a_proposed_expedition_without_changing_it(repo):
     "end",
     [
         lambda repo: roster.upkeep(
-            repo, TEXT, CAMPAIGN, NOW + 999 * 3600, "camosur", closed=False
+            repo, TEXT, CAMPAIGN, NOW + 999 * 3600, "GM", closed=False
         ),
         lambda repo: roster.abandon(repo, TEXT, CAMPAIGN, "ada", NOW),
     ],

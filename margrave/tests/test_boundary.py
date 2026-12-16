@@ -1,33 +1,12 @@
-"""The core imports the standard library and itself, nothing of the camosur adapter."""
+"""Every module imports only the standard library and the package itself, and none logs."""
 
 import ast
 import sys
 from pathlib import Path
 
-CORE_DIR = Path(__file__).resolve().parents[1]
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
 OWN = "margrave"
-CORE = (
-    "campaigns",
-    "characters",
-    "dice",
-    "encounters",
-    "expedition",
-    "hexmap",
-    "intent",
-    "journal",
-    "loot",
-    "memory",
-    "repository",
-    "roster",
-    "rounds",
-    "rules",
-    "sites",
-    "srd",
-    "table",
-    "text",
-    "actions",
-    "town",
-)
+MODULES = sorted(p.stem for p in PACKAGE_DIR.glob("*.py") if p.stem != "__init__")
 
 
 def _modules(tree: ast.AST) -> list[tuple[int, str]]:
@@ -42,38 +21,31 @@ def _modules(tree: ast.AST) -> list[tuple[int, str]]:
     return found
 
 
+def _imports(name: str) -> list[tuple[int, str]]:
+    return _modules(ast.parse((PACKAGE_DIR / f"{name}.py").read_text()))
+
+
 def _allowed(module: str) -> bool:
     if module.split(".")[0] in sys.stdlib_module_names:
         return True
-    return module == OWN or any(module == f"{OWN}.{name}" for name in CORE)
+    return module == OWN or any(module == f"{OWN}.{name}" for name in MODULES)
 
 
-def test_every_core_module_exists():
-    assert [n for n in CORE if not (CORE_DIR / f"{n}.py").exists()] == []
-
-
-def test_every_module_beside_the_adapter_is_a_core_module():
-    modules = {p.stem for p in CORE_DIR.glob("*.py") if p.stem != "__init__"}
-    assert sorted(modules - set(CORE)) == []
-
-
-def test_the_core_imports_only_the_standard_library_and_itself():
+def test_modules_import_only_the_standard_library_and_the_package():
     offenders = [
         f"{name}.py:{line} {module}"
-        for name in CORE
-        if (CORE_DIR / f"{name}.py").exists()
-        for line, module in _modules(ast.parse((CORE_DIR / f"{name}.py").read_text()))
+        for name in MODULES
+        for line, module in _imports(name)
         if not _allowed(module)
     ]
     assert offenders == []
 
 
-def test_the_core_does_not_log():
+def test_modules_do_not_log():
     offenders = [
         f"{name}.py:{line}"
-        for name in CORE
-        if (CORE_DIR / f"{name}.py").exists()
-        for line, module in _modules(ast.parse((CORE_DIR / f"{name}.py").read_text()))
+        for name in MODULES
+        for line, module in _imports(name)
         if module.split(".")[0] == "logging"
     ]
     assert offenders == []

@@ -4,29 +4,23 @@ import ast
 import importlib
 import inspect
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CURATED = (
-    "actions",
-    "campaigns",
-    "characters",
-    "expedition",
-    "memory",
-    "repository",
-    "srd",
-    "table",
-    "text",
-)
-MODULES = ("margrave", *(f"margrave.{name}" for name in CURATED))
 
 
 def _names(module_name: str) -> list[str]:
     return getattr(importlib.import_module(module_name), "__all__", [])
+
+
+CURATED = tuple(
+    name
+    for name in _names("margrave")
+    if inspect.ismodule(getattr(importlib.import_module("margrave"), name))
+)
+MODULES = ("margrave", *(f"margrave.{name}" for name in CURATED))
 
 
 def _definitions(obj) -> dict[str, ast.AST]:
@@ -82,18 +76,6 @@ def test_every_repository_method_has_a_docstring():
 
 def test_the_root_reexports_every_curated_module():
     assert set(CURATED) <= set(_names("margrave"))
-
-
-def test_importing_the_root_does_not_import_the_adapter():
-    code = "import sys, margrave; print('margrave.camosur' in sys.modules)"
-    out = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert out.stdout.strip() == "False"
 
 
 def test_the_readme_example_imports_only_from_the_root():

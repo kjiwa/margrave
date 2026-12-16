@@ -16,7 +16,7 @@ _IDENTIFIER = re.compile(r"@|\d[\d -]{6,}\d")
 
 
 def _typed(noun: str, verb: str = "", *values: object) -> str:
-    return " ".join(str(p) for p in ("!dnd", noun, verb, *values) if p != "")
+    return " ".join(str(p) for p in (noun, verb, *values) if p != "")
 
 
 TEXT = TextPolicy(lambda text: _IDENTIFIER.search(text) is not None, _typed)

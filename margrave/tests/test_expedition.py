@@ -257,7 +257,7 @@ def test_summary_is_ascii_code_only_text():
 def test_summary_of_a_large_party_still_fits_a_journal_entry():
     party = tuple(f"player{n}" for n in range(60))
     exp = replace(proposed("ada"), party=party, goal="x" * expedition.GOAL_MAX)
-    journal.entry("camosur", expedition.summary(srd, exp), exp.id, policy=TEXT)
+    journal.entry("GM", expedition.summary(srd, exp), exp.id, policy=TEXT)
 
 
 def test_summary_of_a_large_party_with_a_paid_contract_still_fits_a_journal_entry():
@@ -270,7 +270,7 @@ def test_summary_of_a_large_party_with_a_paid_contract_still_fits_a_journal_entr
         done=True,
         xp=99999,
     )
-    journal.entry("camosur", expedition.summary(srd, exp), exp.id, policy=TEXT)
+    journal.entry("GM", expedition.summary(srd, exp), exp.id, policy=TEXT)
 
 
 def test_a_goal_with_an_identifier_is_refused():
