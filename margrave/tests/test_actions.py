@@ -1239,8 +1239,19 @@ WHOLE_NUMBER_ARGUMENTS = [
 ]
 
 
-@pytest.mark.parametrize("bad", ["--5", "1.5", "", "-", "\u00b2", "9" * 5000, True])
-@pytest.mark.parametrize(("name", "args", "key", "message"), WHOLE_NUMBER_ARGUMENTS)
+NOT_WHOLE = ["--5", "1.5", "", "-", "\u00b2", "9" * 5000, True]
+EMPTY_IS_ABSENT = ("slot",)
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "key", "message", "bad"),
+    [
+        (*argument, bad)
+        for argument in WHOLE_NUMBER_ARGUMENTS
+        for bad in NOT_WHOLE
+        if not (bad == "" and argument[2] in EMPTY_IS_ABSENT)
+    ],
+)
 def test_an_integer_argument_that_is_not_a_whole_number_names_itself(
     name, args, key, message, bad
 ):
@@ -1251,6 +1262,14 @@ def test_an_integer_argument_that_is_not_a_whole_number_names_itself(
     after, line, ok = run(t, name, **{**args, key: bad})
     assert not ok and after is t
     assert line == f"error: {message}"
+
+
+def test_an_empty_slot_casts_at_the_spells_own_level():
+    cleric = replace(pc("Cleric"), hp=1)
+    t = make(ScriptedRng(4), pcs={"ada": cleric})
+    after, line, ok = run(t, "cast", pc="ada", spell="Cure Wounds", slot="")
+    assert ok, line
+    assert after.pcs["ada"].slots[0] == cleric.slots[0] - 1
 
 
 @pytest.mark.parametrize("good", ["5", " 5 ", 5])

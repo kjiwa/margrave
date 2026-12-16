@@ -562,7 +562,7 @@ def _cast(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
         _recipient(table, args, handle) if effect == "heal" else (handle, character)
     )
     ac = _foe_ac(foes[0]) if foes and "attack" in spell else None
-    slot = None if args.get("slot") in (None, 0) else _int(args, "slot")
+    slot = _int(args, "slot") if args.get("slot") else None
     caster, result = rules.cast(
         bundled(), character, name, table.rng, ac, slot, _mode(args)
     )
