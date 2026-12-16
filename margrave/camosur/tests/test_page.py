@@ -278,7 +278,7 @@ def test_results_in_town_are_those_of_the_last_expedition_home(store):
         ended=1_800_090_000.0,
         log=("goblin-1 hp 0/7",),
     )
-    campaigns.save_expedition(campaign_store(store), CAMP, home, {})
+    campaign_store(store).put_expedition(CAMP, home)
     shown = _snapshot(store)
     assert shown.results == ("goblin-1 hp 0/7",)
     assert "From expedition 1." in page.render_page(shown)

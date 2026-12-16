@@ -47,7 +47,11 @@ def save_expedition(
     """Writes the expedition and its PCs together; False, writing nothing, when it
     would be a second active expedition or seat a handle in two open ones."""
     with repo.transaction():
-        others = [e for e in repo.expeditions(campaign).values() if e.id != exp.id]
+        stored = repo.expeditions(campaign)
+        kept = stored.pop(exp.id, None)
+        if kept is not None and kept.status == DONE:
+            return False
+        others = stored.values()
         if exp.status == ACTIVE and any(e.status == ACTIVE for e in others):
             return False
         if exp.status != DONE and any(

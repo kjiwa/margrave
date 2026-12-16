@@ -169,9 +169,9 @@ def bring_home(
     town with its share of the xp, and of the bounty when its contract is done, and the
     journal gets a summary written by code under `author`.
 
-    Returns what `margrave.campaigns.save_expedition` returns for the ended expedition.
-    Raises `ExpeditionError` when `exp` is not active. `exp` is not compared with the
-    stored expedition, so the caller passes it as stored and ends it once.
+    Returns False, writing nothing, when `margrave.campaigns.save_expedition` refuses the
+    ended expedition, so a second call for the same expedition pays nothing. Raises
+    `ExpeditionError` when `exp` is not active.
     """
     ended = expedition.end(exp, now)
     ended, back = _returned(ended, _party(repo, campaign, ended))
