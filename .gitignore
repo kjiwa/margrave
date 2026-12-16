@@ -6,14 +6,6 @@ build/
 # macOS Finder metadata.
 .DS_Store
 
-# Local configuration and state.
-camosur.toml
-persona.toml
-*.db
-*.db-wal
-*.db-shm
-*-out/
-
 # Claude Code local settings and write ledger.
 .claude/
 
@@ -22,9 +14,3 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-
-# Web checks.
-node_modules/
-test-results/
-
-

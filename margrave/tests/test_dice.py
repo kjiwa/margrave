@@ -1,7 +1,7 @@
 import pytest
 
 from margrave import dice
-from margrave.tests.support import ScriptedRng
+from margrave.testing import ScriptedRng
 
 
 @pytest.mark.parametrize(
@@ -62,5 +62,5 @@ def test_d20_disadvantage_keeps_the_lower():
 
 
 def test_d20_rejects_an_unknown_mode():
-    with pytest.raises(ValueError, match="mode"):
+    with pytest.raises(dice.DiceError, match="mode"):
         dice.d20(ScriptedRng(), "lucky")

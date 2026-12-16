@@ -12,4 +12,4 @@ def test_the_library_example_runs_and_prints_the_check(capsys):
 
     exec(compile(block.group(1), "README.md", "exec"), {})
 
-    assert capsys.readouterr().out.startswith("ada Stealth: d20 ")
+    assert capsys.readouterr().out.startswith("Ada Stealth: d20 ")

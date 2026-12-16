@@ -4,7 +4,8 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from margrave.srd import Srd
+from margrave.srd import Srd, bundled
+from margrave.text import printable
 
 __all__ = [
     "ALIVE",
@@ -18,7 +19,7 @@ __all__ = [
 
 STANDARD_ARRAY = (15, 14, 13, 12, 10, 8)
 START_MONEY_CP = 1000
-# Operator decision: a hireling takes half a player's share of xp and coin.
+# A hireling takes half a player's share of xp and coin.
 PLAYER_SHARES = 2
 HIRELING_SHARES = 1
 ALIVE = "alive"
@@ -37,33 +38,51 @@ def modifier(score: int) -> int:
 
 @dataclass(frozen=True)
 class Character:
-    """A character sheet. `money` is in copper pieces, `status` is one of `ALIVE`,
-    `DYING`, `STABLE` and `DEAD`, `expedition` is the id of the expedition the
-    character is away on, and `hirer` is the handle of a hireling's employer, None
-    for a player's character.
-    """
+    """A character sheet, for a player or a hireling. `item` and `from_item` convert it
+    to and from the JSON object a repository stores."""
 
     name: str
+    """What the party calls it: printable ASCII."""
     race: str
+    """One of the races of the SRD slice."""
     class_: str
+    """One of the classes of the SRD slice; `class` in the stored item."""
     abilities: dict[str, int]
+    """The score of each ability, by the names in `margrave.srd.ABILITIES`."""
     hp: int
+    """Hit points now."""
     hp_max: int
+    """Hit points at most."""
     ac: int
+    """Armor class."""
     hit_dice: int
+    """Hit dice left to spend on a short rest."""
     gear: dict[str, int]
+    """The items carried, with the quantity of each."""
     money: int
+    """Coins, in copper pieces."""
     slots: list[int]
+    """The spell slots left at each level, starting at level 1."""
     slots_max: list[int]
+    """The spell slots at each level after a long rest."""
     spells: list[str]
+    """The spells known."""
     uses: dict[str, int]
+    """The uses left of each class feature that has a limit."""
     level: int = 1
+    """The character level, from 1 to 5."""
     xp: int = 0
+    """Experience points."""
     status: str = ALIVE
+    """One of `ALIVE`, `DYING`, `STABLE` and `DEAD`."""
     death_successes: int = 0
+    """Death saves passed while dying."""
     death_failures: int = 0
+    """Death saves failed while dying."""
     expedition: str | None = None
+    """The id of the expedition the character is away on; None in town."""
     hirer: str | None = None
+    """The handle of the player who hired it; None for a player's character."""
 
     def item(self) -> dict[str, Any]:
         """The sheet as the JSON object a repository stores."""
@@ -136,11 +155,14 @@ def _abilities(
     return {key: score + race["abilities"].get(key, 0) for key, score in scores.items()}
 
 
-def build(srd: Srd, name: str, race: str, class_: str) -> Character:
+def build(name: str, race: str, class_: str) -> Character:
     """A new level 1 character of `race` and `class_`, with the standard array and the
-    class's starting gear. Raises `CharacterError` for a race or class not in `srd`.
-    `name` is not validated.
+    class's starting gear. Raises `CharacterError` for a race or class the SRD slice lacks, or
+    a name that is empty or not printable ASCII.
     """
+    srd = bundled()
+    if not name.strip() or not printable(name):
+        raise CharacterError("a name is not empty and is printable ASCII")
     if race not in srd.races:
         raise CharacterError(f"unknown race {race!r}: use {', '.join(srd.races)}")
     if class_ not in srd.classes:

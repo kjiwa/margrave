@@ -8,7 +8,16 @@ from margrave.expedition import ACTIVE, DONE, Expedition
 from margrave.hexmap import Hex
 from margrave.repository import Repository
 
-__all__ = ["create_expedition", "open_expedition", "save_expedition"]
+__all__ = ["open_expedition", "seed"]
+
+
+def seed(repo: Repository, campaign: str) -> int:
+    """The campaign's map seed. Raises `LookupError` when there is no such campaign."""
+    item = repo.campaign(campaign)
+    if not item:
+        raise LookupError(f"no campaign {campaign!r}")
+    seed: int = item["seed"]
+    return seed
 
 
 def open_targets(repo: Repository, campaign: str) -> set[Hex]:

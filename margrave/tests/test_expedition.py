@@ -4,16 +4,16 @@ import pytest
 
 from margrave import characters, expedition, journal
 from margrave.characters import build
-from margrave.srd import SRD_DIR, Srd
+from margrave.srd import bundled
 from margrave.tests.support import TEXT
 
-srd = Srd.load(SRD_DIR)
+srd = bundled()
 NOW = 1_800_000_000.0
 HOUR = 3600.0
 
 
 def pc(name, **changes):
-    return replace(build(srd, name, "Human", "Fighter"), **changes)
+    return replace(build(name, "Human", "Fighter"), **changes)
 
 
 def proposed(*party, id_="0001"):
@@ -172,7 +172,7 @@ def test_log_is_capped_at_sixty_keeping_the_newest():
 def test_returned_clears_expedition_and_splits_xp():
     exp, pcs = active("ada", "bo")
     exp = expedition.end(replace(exp, xp=600), NOW)
-    back = expedition.returned(srd, exp, pcs)
+    back = expedition.returned(exp, pcs)
     assert all(c.expedition is None for c in back.values())
     assert back["ada"].xp == back["bo"].xp == 300
     assert back["ada"].level == 2
@@ -181,9 +181,9 @@ def test_returned_clears_expedition_and_splits_xp():
 def test_returned_gives_the_dead_no_xp_and_needs_a_finished_expedition():
     exp, pcs = active("ada", "bo")
     with pytest.raises(expedition.ExpeditionError, match="done"):
-        expedition.returned(srd, exp, pcs)
+        expedition.returned(exp, pcs)
     pcs["bo"] = replace(pcs["bo"], status=characters.DEAD)
-    back = expedition.returned(srd, expedition.end(replace(exp, xp=100), NOW), pcs)
+    back = expedition.returned(expedition.end(replace(exp, xp=100), NOW), pcs)
     assert back["bo"].xp == 0
     assert back["bo"].expedition is None
     assert back["ada"].xp == 100
@@ -192,7 +192,7 @@ def test_returned_gives_the_dead_no_xp_and_needs_a_finished_expedition():
 def came_home(status, **changes):
     exp, pcs = active("ada")
     pcs["ada"] = replace(pcs["ada"], status=status, **changes)
-    return expedition.returned(srd, expedition.end(exp, NOW), pcs)["ada"]
+    return expedition.returned(expedition.end(exp, NOW), pcs)["ada"]
 
 
 def test_a_dying_character_brought_home_wakes_with_1_hp():
@@ -215,14 +215,14 @@ def test_the_dead_stay_dead_at_home():
 def test_returned_weighs_a_hireling_as_half_a_share_and_gives_it_no_xp():
     exp, pcs = active("ada", "bo")
     pcs["hire:1"] = pc("Bram", hirer="ada")
-    back = expedition.returned(srd, expedition.end(replace(exp, xp=500), NOW), pcs)
+    back = expedition.returned(expedition.end(replace(exp, xp=500), NOW), pcs)
     assert back["ada"].xp == back["bo"].xp == 200
     assert (back["hire:1"].xp, back["hire:1"].level) == (0, 1)
 
 
 def test_returned_leaves_a_lone_player_every_odd_point():
     exp, pcs = active("ada")
-    back = expedition.returned(srd, expedition.end(replace(exp, xp=101), NOW), pcs)
+    back = expedition.returned(expedition.end(replace(exp, xp=101), NOW), pcs)
     assert back["ada"].xp == 101
 
 
@@ -247,7 +247,7 @@ def test_with_sheets_writes_back_only_the_hirelings():
 def test_summary_is_ascii_code_only_text():
     exp, _ = active("ada", "bo")
     exp = expedition.add_log(replace(exp, xp=40), "found a door")
-    text = expedition.summary(srd, expedition.end(exp, NOW))
+    text = expedition.summary(expedition.end(exp, NOW))
     assert text.isascii()
     assert "find the tower" in text
     assert "2 in the party" in text
@@ -257,7 +257,7 @@ def test_summary_is_ascii_code_only_text():
 def test_summary_of_a_large_party_still_fits_a_journal_entry():
     party = tuple(f"player{n}" for n in range(60))
     exp = replace(proposed("ada"), party=party, goal="x" * expedition.GOAL_MAX)
-    journal.entry("camosur", expedition.summary(srd, exp), exp.id, policy=TEXT)
+    journal.entry("GM", expedition.summary(exp), exp.id, policy=TEXT)
 
 
 def test_summary_of_a_large_party_with_a_paid_contract_still_fits_a_journal_entry():
@@ -270,7 +270,7 @@ def test_summary_of_a_large_party_with_a_paid_contract_still_fits_a_journal_entr
         done=True,
         xp=99999,
     )
-    journal.entry("camosur", expedition.summary(srd, exp), exp.id, policy=TEXT)
+    journal.entry("GM", expedition.summary(exp), exp.id, policy=TEXT)
 
 
 def test_a_goal_with_an_identifier_is_refused():
@@ -316,8 +316,13 @@ def test_add_xp_adds_to_the_expedition_pool():
 def test_summary_names_the_bounty_of_a_completed_contract_only():
     exp, _ = active("ada", "bo")
     exp = replace(exp, xp=250, target=(1, 0))
-    open_ = expedition.summary(srd, expedition.end(exp, NOW))
+    open_ = expedition.summary(expedition.end(exp, NOW))
     assert "ontract" not in open_
-    done = expedition.summary(srd, expedition.end(replace(exp, done=True), NOW))
+    done = expedition.summary(expedition.end(replace(exp, done=True), NOW))
     assert done.startswith(open_)
     assert done.endswith("Contract completed: the bounty paid 200 xp and 700 cp.")
+
+
+def test_a_proposal_without_a_policy_names_no_one():
+    exp = expedition.propose("0001", "ada", "call 555 123 4567", [])
+    assert exp.goal == "call 555 123 4567"

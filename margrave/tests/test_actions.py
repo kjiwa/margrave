@@ -4,11 +4,12 @@ from fractions import Fraction
 
 import pytest
 
-from margrave import actions, encounters, expedition, hexmap, sites, table
-from margrave.characters import build, modifier, uses_max
-from margrave.tests.support import SRD, TEXT, ScriptedRng
+from margrave import actions, encounters, hexmap, sites, testing
+from margrave.characters import modifier, uses_max
+from margrave.srd import bundled
+from margrave.testing import NOW, ScriptedRng
+from margrave.tests.support import SRD, TEXT
 
-NOW = 1_800_000_000.0
 KOBOLD = {"id": "kobold-1", "name": "Kobold", "hp": 5, "hp_max": 5}
 GOBLIN = {"id": "goblin-1", "name": "Goblin", "hp": 30, "hp_max": 30}
 OGRE = {"id": "ogre-1", "name": "Ogre", "hp": 59, "hp_max": 59}
@@ -17,27 +18,11 @@ ANY_DIE = (2, 4, 6, 8, 10, 12, 18, 20, 100)
 
 
 def pc(cls="Fighter", name="ada", **changes):
-    return replace(build(SRD, name, "Human", cls), **changes)
+    return testing.character(cls, name, **changes)
 
 
-def make(rng=None, pcs=None, actors=("ada",), foes=(), here=(0, 0), **changes):
-    party = pcs or {"ada": pc(), "bob": pc(name="bob")}
-    exp = expedition.propose("0001", "ada", "find the tower", [], policy=TEXT)
-    for handle in list(party)[1:]:
-        if not handle.startswith(expedition.HIRE_PREFIX):
-            exp = expedition.join(exp, handle, [])
-    exp = replace(exp, status="active", started=NOW, hex=here, foes=tuple(foes))
-    return table.Table(
-        campaign="west",
-        seed=7,
-        rng=rng or ScriptedRng(),
-        now=NOW,
-        expedition=replace(exp, **changes),
-        pcs=party,
-        hexes={},
-        actors=frozenset(actors),
-        policy=TEXT,
-    )
+def make(*args, **kwargs):
+    return replace(testing.table_with(*args, **kwargs), policy=TEXT)
 
 
 def run(t, name, **args):
@@ -88,7 +73,7 @@ def test_an_error_changes_nothing_and_is_not_logged():
     assert after is t
 
 
-def test_a_missing_or_wrong_argument_or_tool_is_an_error_not_a_crash():
+def test_a_missing_or_wrong_argument_or_action_is_an_error_not_a_crash():
     t = make()
     assert not run(t, "roll")[2]
     assert not run(t, "check", pc=5, test="Stealth", dc=10)[2]
@@ -538,7 +523,7 @@ def test_nothing_alive_to_loot_is_an_error_not_a_crash():
     assert not ok and "no one" in line and after is t
 
 
-def test_a_tool_that_breaks_is_an_error_result_and_the_turn_goes_on(
+def test_an_action_that_breaks_is_an_error_result_and_the_turn_goes_on(
     monkeypatch,
 ):
     def broken(table, args):
@@ -786,7 +771,7 @@ def test_a_multiattack_foe_uses_each_listed_attack_once():
 
 
 def test_a_multiattack_naming_an_attack_twice_allows_it_twice(monkeypatch):
-    monkeypatch.setitem(actions.srd().monsters["Owlbear"], "multiattack", ["Claws"] * 2)
+    monkeypatch.setitem(bundled().monsters["Owlbear"], "multiattack", ["Claws"] * 2)
     owlbear = actions.spawn("Owlbear", 1)
     t = make(Steady(), actors=(), foes=(owlbear,))
     claws = {"foe": "owlbear-1", "attack": "Claws", "pc": "bob"}
@@ -807,7 +792,7 @@ def test_a_foe_without_multiattack_gets_one_attack_of_any_kind():
     )
 
 
-def test_a_roll_reason_reaches_the_model_and_not_the_channel():
+def test_a_roll_reason_reaches_the_game_master_and_not_the_players():
     _, line, ok, public = actions._run(
         make(ScriptedRng(4, 5)), "roll", {"dice": "2d6+3", "reason": "a trap"}
     )
@@ -816,7 +801,9 @@ def test_a_roll_reason_reaches_the_model_and_not_the_channel():
     assert actions.ASIDE not in line and actions.ASIDE not in public
 
 
-def test_an_executor_line_splits_at_the_aside_into_public_and_model_parts(monkeypatch):
+def test_an_executor_line_splits_at_the_aside_into_public_and_game_master_parts(
+    monkeypatch,
+):
     monkeypatch.setitem(
         actions.EXECUTORS,
         "end_expedition",
@@ -1072,8 +1059,8 @@ class Pick:
         return min(self.index, high)
 
 
-def budget_draws():
-    """Every (ring, party, draw index, monster) the budget can field, the draw index being
+def xp_draws():
+    """Every (ring, party, draw index, monster) the XP per character can field, the draw index being
     the roll that picks the monster from the ring's pool."""
     draws = set()
     for ring in RING_SITES:
@@ -1096,7 +1083,7 @@ def assert_whole(foes, public, line):
 
 
 def test_every_foe_the_budget_can_field_is_named_whole_in_an_explore_result():
-    for ring, party, _, name in budget_draws():
+    for ring, party, _, name in xp_draws():
         spot = RING_SITES[ring]
         t = at_site(spot, Rolls(), stage=1, pcs=crew_of(party))
         item = {**t.hexes[spot], "guardian": name}
@@ -1107,7 +1094,7 @@ def test_every_foe_the_budget_can_field_is_named_whole_in_an_explore_result():
 
 
 def test_every_foe_the_budget_can_field_is_named_whole_in_an_encounter_result():
-    for ring, party, index, _ in budget_draws():
+    for ring, party, index, _ in xp_draws():
         t = make(Pick(index), here=RING_SITES[ring], pcs=crew_of(party))
         after, line, ok, public = actions._run(t, "encounter", {})
         assert ok, (ring, party, index)
@@ -1143,12 +1130,12 @@ def free_text(spec):
     ]
 
 
-def test_every_tool_has_a_valid_call_for_the_class_test():
+def test_every_action_has_a_valid_call_for_the_class_test():
     assert set(VALID) == {spec.name for spec in actions.SPECS}
 
 
 @pytest.mark.parametrize("spec", actions.SPECS, ids=lambda spec: spec.name)
-def test_free_text_a_model_writes_never_reaches_the_public_line(spec):
+def test_free_text_a_game_master_writes_never_reaches_the_public_line(spec):
     base, _, _ = run(make(Steady()), "move", direction="e")
     here = replace(
         base,
@@ -1162,13 +1149,13 @@ def test_free_text_a_model_writes_never_reaches_the_public_line(spec):
 
 
 @pytest.mark.parametrize(("name", "key"), [("roll", "reason"), ("note_hex", "text")])
-def test_the_model_reads_the_free_text_it_wrote(name, key):
+def test_the_game_master_reads_the_free_text_it_wrote(name, key):
     base, _, _ = run(make(Steady()), "move", direction="e")
     _, line, ok, public = actions._run(base, name, {**VALID[name], key: MARKER})
     assert ok and MARKER in line and MARKER not in public
 
 
-def test_a_hexs_stored_notes_reach_the_model_and_not_the_channel():
+def test_a_hexs_stored_notes_reach_the_game_master_and_not_the_players():
     t, _, _ = run(make(), "move", direction="e")
     t, _, _ = run(t, "note_hex", text=MARKER)
     back = replace(t, expedition=replace(t.expedition, hex=(0, 0)), moved=False)
@@ -1217,7 +1204,7 @@ def test_explore_is_refused_when_every_player_is_dead():
     assert after == t
 
 
-def test_every_speaker_bound_tool_includes_the_hireling():
+def test_every_speaker_bound_action_includes_the_hireling():
     # `attack` needs a foe, and a hireling's attack in a fight is code's.
     bound = {"check", "cast", "use", "death_save", "explore"}
     bound |= {"rest", "long_rest"}
@@ -1225,3 +1212,84 @@ def test_every_speaker_bound_tool_includes_the_hireling():
     assert {s.name for s in actions.SPECS if phrase in s.description} == bound
     refused = run(led(bob="alive"), "rest", pc="bob")[1]
     assert phrase in refused
+
+
+def test_a_party_member_answers_to_its_handle_and_its_name_in_any_case():
+    party = {"Ada": pc(name="Zed")}
+    for who in ("Ada", "ada", "ADA", "Zed", "zed", "ZED"):
+        t = make(ScriptedRng(12), pcs=party, actors=("Ada",))
+        _, line, ok = run(t, "check", pc=who, test="Stealth", dc=10)
+        assert ok, who
+        assert line.startswith("Zed Stealth")
+
+
+def test_the_handle_of_a_call_is_the_handle_as_stored():
+    t = make(pcs={"Ada": pc(name="Zed")}, actors=("Ada",))
+    assert actions.handle_of(t, {"pc": "zed"}) == "Ada"
+    assert actions.handle_of(t, {"pc": "ADA"}) == "Ada"
+
+
+WHOLE_NUMBER_ARGUMENTS = [
+    ("check", {"pc": "ada", "test": "Stealth"}, "dc", "dc must be a whole number"),
+    (
+        "cast",
+        {"pc": "ada", "spell": "Cure Wounds"},
+        "slot",
+        "slot must be a whole number",
+    ),
+    ("rest", {"pc": "ada"}, "hit_dice", "hit_dice must be a whole number"),
+]
+
+
+NOT_WHOLE = ["--5", "1.5", "", "-", "\u00b2", "9" * 5000, True]
+EMPTY_IS_ABSENT = ("slot",)
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "key", "message", "bad"),
+    [
+        (*argument, bad)
+        for argument in WHOLE_NUMBER_ARGUMENTS
+        for bad in NOT_WHOLE
+        if not (bad == "" and argument[2] in EMPTY_IS_ABSENT)
+    ],
+)
+def test_an_integer_argument_that_is_not_a_whole_number_names_itself(
+    name, args, key, message, bad
+):
+    wiz = pc("Cleric")
+    t = make(pcs={"ada": wiz, "bob": pc(name="bob")})
+    if name == "check":
+        args = {**args, "dc": 10}
+    after, line, ok = run(t, name, **{**args, key: bad})
+    assert not ok and after is t
+    assert line == f"error: {message}"
+
+
+def test_an_empty_slot_casts_at_the_spells_own_level():
+    cleric = replace(pc("Cleric"), hp=1)
+    t = make(ScriptedRng(4), pcs={"ada": cleric})
+    after, line, ok = run(t, "cast", pc="ada", spell="Cure Wounds", slot="")
+    assert ok, line
+    assert after.pcs["ada"].slots[0] == cleric.slots[0] - 1
+
+
+@pytest.mark.parametrize("good", ["5", " 5 ", 5])
+def test_an_integer_argument_may_be_a_whole_number_or_its_text(good):
+    _, line, ok = run(make(ScriptedRng(12)), "check", pc="ada", test="Stealth", dc=good)
+    assert ok and f"vs DC {int(good)}" in line
+
+
+def test_a_resolved_call_is_the_partys_turn():
+    t = make(ScriptedRng(4, 3), paused=True)
+    t = replace(t, now=NOW + 600)
+    after, made = actions.call(t, "roll", {"dice": "2d6"})
+    assert made.ok
+    assert (after.expedition.last_turn, after.expedition.paused) == (NOW + 600, False)
+
+
+def test_a_refused_call_is_not_a_turn():
+    t = replace(make(paused=True), now=NOW + 600)
+    after, made = actions.call(t, "roll", {"dice": "1d7"})
+    assert not made.ok
+    assert (after.expedition.last_turn, after.expedition.paused) == (None, True)

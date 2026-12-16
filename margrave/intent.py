@@ -4,6 +4,10 @@ import re
 
 from margrave import hexmap
 
+__all__ = [
+    "move_intent",
+]
+
 VERBS = frozenset(
     {"go", "move", "head", "walk", "travel", "return", "flee", "retreat", "run"}
 )

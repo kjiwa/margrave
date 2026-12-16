@@ -1,10 +1,12 @@
-"""Actions resolved in code: a spec for each, and the executor that runs it on a Table.
+"""Actions resolved in code: a spec for each, and `call`, which resolves one on a
+`margrave.table.Table`.
 
-An executor takes the table and the model's arguments and returns the next table and one
-result line; a ValueError rejects the call and changes nothing. The model never states
-a number the result lines and its prompt did not give it.
+An action takes the table and its arguments and returns the next table and one result
+line; a refused call changes nothing. Every roll and hit point change is in a result
+line, so the game master states no number of its own.
 """
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -12,19 +14,30 @@ from typing import Any, NamedTuple
 
 from margrave import dice, encounters, expedition, hexmap, loot, rules, sites
 from margrave.characters import ALIVE, DEAD, DYING, STABLE, Character
-from margrave.srd import ABILITIES, DAMAGE_TYPES
-from margrave.table import Table, srd
+from margrave.srd import ABILITIES, DAMAGE_TYPES, EFFECTS, bundled
+from margrave.table import Table
+from margrave.text import printable
 
-__all__ = ["SPECS", "ActionSpec", "Call", "call"]
+__all__ = [
+    "BONUSED",
+    "NOTED",
+    "REST",
+    "SPECS",
+    "TURN",
+    "ActionSpec",
+    "Call",
+    "call",
+    "spawn",
+]
 
 STATUSES = (ALIVE, DYING, STABLE, DEAD)
 MAX_RESULT = 619  # a save spell felling ten foes, the most a party of five can face, measured in the tests
 MAX_NOTES = 5
+WHOLE = re.compile(r"-?[0-9]{1,18}")  # Python's int() refuses longer runs of digits
 NOTE_CHARS = 120
-ASIDE = (
-    "\x1f"  # what follows it in a result line is for the model only, never the channel
-)
-NOTED = "noted at"  # opens the log line of a hex note
+ASIDE = "\x1f"  # what follows it in a result line is for the game master only, never the players
+NOTED = "noted at"
+"""What the log line of a hex note opens with."""
 POTION = "Potion of healing"
 ACTION, BONUS, SURGE, ATTACKS, FOE_ATTACKS = (
     "action",
@@ -40,18 +53,25 @@ GUARDIANS = "guardians"
 SANCTUM = sites.KINDS.index("sanctum")
 APPROACH_CHECK = "Perception"
 REST = "rest:"
-TURN = "turn:"  # in `Expedition.spent`: whose turn this round is used
-BONUSED = "bonus:"  # and whose bonus action
+"""The prefix of the `Expedition.spent` key that marks a player's short rest at this hex:
+`rest:` and the handle."""
+TURN = "turn:"
+"""The prefix of the `Expedition.spent` key that marks a player's turn as used this round:
+`turn:` and the handle."""
+BONUSED = "bonus:"
+"""The prefix of the `Expedition.spent` key that marks a player's bonus action as used
+this round: `bonus:` and the handle."""
 
 
 class ActionSpec(NamedTuple):
-    """An action as a caller offers it: its name, a description for whoever chooses it,
-    and the JSON schema of its arguments.
-    """
+    """An action as it is offered to whoever runs the table."""
 
     name: str
+    """The name `call` takes."""
     description: str
+    """What the action does and when to choose it."""
     schema: dict[str, Any]
+    """The JSON schema of its arguments."""
 
 
 Executor = Callable[[Table, dict[str, Any]], tuple[Table, str]]
@@ -65,33 +85,39 @@ class ActionError(ValueError):
 
 
 class Call(NamedTuple):
-    """The record of one call: the action's `name` and `args`, `ok` when it resolved,
-    `line` the whole result, and `public` the part of it the players may see, empty
-    when the call did not resolve.
-    """
+    """The record of one call to `call`."""
 
     name: str
+    """The action's name."""
     args: dict[str, Any]
+    """The arguments it was called with."""
     ok: bool
+    """True when the action resolved."""
     line: str
+    """The whole result line, for the game master; the reason when the call was refused."""
     public: str
+    """The part of `line` the players may see; empty when the call was refused."""
 
 
 def call(table: Table, name: str, args: dict[str, Any]) -> tuple[Table, Call]:
     """Resolves the action `name` with `args` on `table`; returns the next table and the
-    record of the call. A call that resolves adds its public line to the expedition's
-    log. An unknown action, refused arguments, a table that is `ending` or an action
-    that raises gives a Call that is not `ok` and the table unchanged; an exception
-    other than ValueError is also passed to `table.on_failure`. Nothing is stored:
-    `margrave.table.save` or `margrave.table.settle` writes the table."""
+    record of the call.
+
+    A call that resolves adds its public line to the expedition's log, sets its
+    `last_turn` to `table.now` and clears `paused`. An unknown action, refused
+    arguments, a table that is `ending` or an action that raises gives a `Call` that is
+    not `ok` and the table unchanged; an exception other than `ValueError` is also
+    passed to `table.on_failure`. Nothing is stored: `margrave.table.save` or
+    `margrave.table.settle` writes the table.
+    """
     table, line, ok, public = _run(table, name, args)
     return table, Call(name, args, ok, line, public)
 
 
 def _run(table: Table, name: str, args: dict[str, Any]) -> tuple[Table, str, bool, str]:
-    """The next table, the result line the model reads, whether the call worked and the
-    part of the line the channel may show (empty for a rejected call, which returns the
-    table unchanged)."""
+    """The next table, the whole result line, whether the call worked and the part of the
+    line the players may see (empty for a refused call, which returns the table
+    unchanged)."""
     try:
         if table.ending:
             raise ActionError("the expedition has ended")
@@ -107,8 +133,10 @@ def _run(table: Table, name: str, args: dict[str, Any]) -> tuple[Table, str, boo
         return table, "error: the tool failed", False, ""
     public, _, aside = line.partition(ASIDE)
     line, public = _short(public + aside), _short(public)
-    log = expedition.add_log(after.expedition, public)
-    return replace(after, expedition=log), line, True, public
+    played = replace(
+        expedition.add_log(after.expedition, public), last_turn=after.now, paused=False
+    )
+    return replace(after, expedition=played), line, True, public
 
 
 def _short(line: str) -> str:
@@ -154,7 +182,7 @@ def _text(args: dict[str, Any], key: str) -> str:
 
 def _plain(table: Table, text: str, what: str, limit: int) -> str:
     """`text` when it is plain ASCII within `limit` and names no one."""
-    if len(text) > limit or not all(" " <= c <= "~" for c in text):
+    if len(text) > limit or not printable(text):
         raise ActionError(f"{what} is plain ASCII, up to {limit} characters")
     if table.policy.names_someone(text):
         raise ActionError(f"{what} must not carry a personal identifier")
@@ -163,7 +191,7 @@ def _plain(table: Table, text: str, what: str, limit: int) -> str:
 
 def _int(args: dict[str, Any], key: str, default: int | None = None) -> int:
     value = args.get(key, default)
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+    if isinstance(value, str) and WHOLE.fullmatch(value.strip()):
         value = int(value)
     if not isinstance(value, int) or isinstance(value, bool):
         raise ActionError(f"{key} must be a whole number")
@@ -184,8 +212,9 @@ def _named(wanted: str, names: Iterable[str], what: str) -> str:
 
 def _resolve_pc(table: Table, who: str) -> tuple[str, Character]:
     key = who.casefold()
-    if key in table.pcs:
-        return key, table.pcs[key]
+    handles = {handle.casefold(): handle for handle in table.pcs}
+    if key in handles:
+        return handles[key], table.pcs[handles[key]]
     for handle, character in table.pcs.items():
         if character.name.casefold() == key:
             return handle, character
@@ -250,10 +279,15 @@ def _no_foes(table: Table, what: str) -> None:
         raise ActionError(f"{what} is refused while foes stand")
 
 
-def _spend(table: Table, key: str, what: str) -> tuple[str, ...]:
-    """The expedition's spent keys with `key` added; refused when this hex visit has it."""
+def _require_unspent(table: Table, key: str, what: str) -> None:
+    """Refuses `what` when this hex visit has spent `key`."""
     if key in table.expedition.spent:
         raise ActionError(f"{what} is already spent in this hex; move on first")
+
+
+def _spend(table: Table, key: str, what: str) -> tuple[str, ...]:
+    """The expedition's spent keys with `key` added; refused when this hex visit has it."""
+    _require_unspent(table, key, what)
     return table.expedition.spent + (key,)
 
 
@@ -288,7 +322,10 @@ def _take_bonus(table: Table, handle: str, character: Character) -> Table:
 
 def _take_attack(table: Table, handle: str, character: Character) -> Table:
     """An attack call; the first of each `attacks_per_action` calls takes an action."""
-    if _tally(table, handle, ATTACKS) % rules.attacks_per_action(srd(), character) == 0:
+    if (
+        _tally(table, handle, ATTACKS) % rules.attacks_per_action(bundled(), character)
+        == 0
+    ):
         table = _take_action(table, handle, character)
     return _bump(table, handle, ATTACKS)
 
@@ -306,7 +343,7 @@ def _take_cast(
 
 def _take_foe_attack(table: Table, foe: dict[str, Any], attack: str) -> Table:
     """Each entry of a foe's multiattack once, or one attack of any kind without one."""
-    listed = srd().monsters[foe["name"]].get("multiattack", [])
+    listed = bundled().monsters[foe["name"]].get("multiattack", [])
     kind = f"{FOE_ATTACKS}:{attack}" if listed else FOE_ATTACKS
     if _tally(table, foe["id"], kind) >= (listed.count(attack) if listed else 1):
         raise ActionError(f"{foe['id']} has no attacks left this turn")
@@ -391,12 +428,12 @@ def _check(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     if is_save(args):
         _, character = _member(table, _text(args, "pc"), (ALIVE,))
         ability = _named(test[:-5].strip(), ABILITIES, "ability")
-        result = rules.save(srd(), character, ability, table.rng, _mode(args), dc)
+        result = rules.save(bundled(), character, ability, table.rng, _mode(args), dc)
         label = f"{ability} save"
     else:
         _, character = _actor(table, args)
         label = _named(test, (*ABILITIES, *rules.SKILLS), "test")
-        result = rules.check(srd(), character, label, table.rng, _mode(args), dc)
+        result = rules.check(bundled(), character, label, table.rng, _mode(args), dc)
     return table, _check_line(character, label, result, dc)
 
 
@@ -410,7 +447,7 @@ def _hurt_foe(table: Table, foe: dict[str, Any], amount: int) -> tuple[Table, st
             table, foes=foes
         ), f"{foe['id']} hp {left}/{foe['hp_max']}"
     foes = tuple(f for f in exp.foes if f["id"] != foe["id"])
-    xp = srd().monsters[foe["name"]]["xp"]
+    xp = bundled().monsters[foe["name"]]["xp"]
     searches = exp.loots + (0 if foes else 1)
     after = _put_expedition(table, foes=foes, loots=searches)
     after = replace(after, expedition=expedition.add_xp(after.expedition, xp))
@@ -429,14 +466,15 @@ def _fight(table: Table, foes: tuple[dict[str, Any], ...], key: str) -> Table:
 
 
 def spawn(name: str, number: int) -> dict[str, Any]:
-    """The foe `<name>-<number>` at full hit points."""
-    hp = srd().monsters[name]["hp"]
+    """A foe of the SRD monster `name` at full hit points, with the id `<name>-<number>`,
+    the name in lower case and its spaces hyphens."""
+    hp = bundled().monsters[name]["hp"]
     stem = name.casefold().replace(" ", "-")
     return {"id": f"{stem}-{number}", "name": name, "hp": hp, "hp_max": hp}
 
 
 def _foe_ac(foe: dict[str, Any]) -> int:
-    ac: int = srd().monsters[foe["name"]]["ac"]
+    ac: int = bundled().monsters[foe["name"]]["ac"]
     return ac
 
 
@@ -457,15 +495,15 @@ def _attack(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     handle, character = _actor(table, args)
     _not_yet(table, character)
     foe = _foe(table, _text(args, "foe"))
-    weapon = _named(_text(args, "weapon"), srd().equipment["weapons"], "weapon")
+    weapon = _named(_text(args, "weapon"), bundled().equipment["weapons"], "weapon")
     table = _take_attack(table, handle, character)
     ac = _foe_ac(foe)
-    hit = rules.attack(srd(), character, weapon, table.rng, ac, _mode(args))
+    hit = rules.attack(bundled(), character, weapon, table.rng, ac, _mode(args))
     head = f"{character.name} {weapon} vs {foe['id']} AC {ac}: d20 {_d20(hit.rolls, hit.kept)}{hit.bonus:+d}={hit.total}"
     if not hit.hit:
         return table, f"{head} miss"
     sneak = args.get("sneak") is True
-    damage = rules.damage(srd(), character, weapon, table.rng, hit.crit, sneak)
+    damage = rules.damage(bundled(), character, weapon, table.rng, hit.crit, sneak)
     after, wound = _hurt_foe(table, foe, damage.total)
     crit = " crit" if hit.crit else ""
     return after, f"{head} hit{crit}, {damage.total} {damage.damage_type}; {wound}"
@@ -488,7 +526,9 @@ def _spell_save(
     table: Table, spell: dict[str, Any], result: rules.Cast, foe: dict[str, Any]
 ) -> tuple[Table, str]:
     assert result.dc is not None  # a spell with a save has a dc
-    save = rules.monster_save(srd(), foe["name"], spell["save"], result.dc, table.rng)
+    save = rules.monster_save(
+        bundled(), foe["name"], spell["save"], result.dc, table.rng
+    )
     if not save.success:
         amount = result.total
     else:
@@ -534,12 +574,12 @@ def _cast(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     handle, character = _actor(table, args)
     _not_yet(table, character)
     name = _named(_text(args, "spell"), character.spells, "spell")
-    spell = srd().spells[name]
+    spell = bundled().spells[name]
     if "pool" in spell:
         raise ActionError(f"{name} has no table rules; use something else")
     table = _take_cast(table, handle, character, spell)
     foes = _foes(table, args)
-    effect = next((k for k in rules.EFFECTS if k in spell), None)
+    effect = next((k for k in EFFECTS if k in spell), None)
     if (effect == "damage" or "save" in spell) and not foes:
         raise ActionError(f"{name} needs foes")
     target, receiver = (
@@ -548,7 +588,7 @@ def _cast(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     ac = _foe_ac(foes[0]) if foes and "attack" in spell else None
     slot = _int(args, "slot") if args.get("slot") else None
     caster, result = rules.cast(
-        srd(), character, name, table.rng, ac, slot, _mode(args)
+        bundled(), character, name, table.rng, ac, slot, _mode(args)
     )
     table = _put_pc(table, handle, caster)
     head = f"{character.name} casts {name}"
@@ -588,7 +628,7 @@ def _use(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     if other is not None and what != "Preserve Life":
         raise ActionError(f"{what} is only for its user")
     table = _take_feature(table, handle, character, what)
-    user, healed, used = rules.use_feature(srd(), character, what, table.rng, other)
+    user, healed, used = rules.use_feature(bundled(), character, what, table.rng, other)
     table = _put_pc(table, handle, user)
     line = f"{character.name} uses {what}"
     if used.healed:
@@ -613,7 +653,9 @@ def _drink(
 ) -> tuple[Table, str]:
     if character.gear.get(POTION, 0) < 1:
         raise ActionError(f"{character.name} has no {POTION}")
-    rolled = dice.roll(dice.parse(srd().equipment["gear"][POTION]["heal"]), table.rng)
+    rolled = dice.roll(
+        dice.parse(bundled().equipment["gear"][POTION]["heal"]), table.rng
+    )
     left = {**character.gear, POTION: character.gear[POTION] - 1}
     drinker = replace(character, gear={k: v for k, v in left.items() if v > 0})
     table = _put_pc(table, handle, drinker)
@@ -644,11 +686,11 @@ def _rider_line(character: Character, rider: rules.Rider) -> str:
 def _foe_attack(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     foe = _foe(table, _text(args, "foe"))
     handle, character = _member(table, _text(args, "pc"))
-    attacks = srd().monsters[foe["name"]]["attacks"]
+    attacks = bundled().monsters[foe["name"]]["attacks"]
     attack = _named(_text(args, "attack"), [a["name"] for a in attacks], "attack")
     table = _take_foe_attack(table, foe, attack)
     result = rules.monster_attack(
-        srd(), foe["name"], attack, character, table.rng, _mode(args)
+        bundled(), foe["name"], attack, character, table.rng, _mode(args)
     )
     hit = result.attack
     head = f"{foe['id']} {attack} vs {character.name} AC {hit.ac}: d20 {_d20(hit.rolls, hit.kept)}{hit.bonus:+d}={hit.total}"
@@ -784,7 +826,7 @@ def _hex_foes(table: Table, kind: str | None = None) -> tuple[dict[str, Any], ..
     """Foes fitted to the ring of the party's hex and to the party that stands to meet them."""
     living = sum(1 for c in table.pcs.values() if c.status != DEAD)
     ring = hexmap.distance(table.expedition.hex)
-    name, count = encounters.foes(srd(), ring, living, table.rng, kind)
+    name, count = encounters.foes(bundled(), ring, living, table.rng, kind)
     return tuple(spawn(name, n) for n in range(1, count + 1))
 
 
@@ -798,7 +840,7 @@ def _encounter(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     if table.expedition.hex == hexmap.TOWN_HEX:
         raise ActionError("an encounter is refused in town")
     _no_foes(table, "an encounter")
-    _spend(table, ENCOUNTER, "an encounter")
+    _require_unspent(table, ENCOUNTER, "an encounter")
     foes = _hex_foes(table)
     return _fight(table, foes, ENCOUNTER), f"encounter: {_roster(foes)}"
 
@@ -835,7 +877,7 @@ def _approach(
     table: Table, handle: str, character: Character, severity: int
 ) -> tuple[Table, str]:
     dc = sites.dc(severity)
-    result = rules.check(srd(), character, APPROACH_CHECK, table.rng, "normal", dc)
+    result = rules.check(bundled(), character, APPROACH_CHECK, table.rng, "normal", dc)
     line = _check_line(character, APPROACH_CHECK, result, dc)
     if result.success:
         return table, line
@@ -850,7 +892,7 @@ def _challenge(
 ) -> tuple[Table, str]:
     here = table.expedition.hex
     stored = table.hexes.get(here, {}).get("guardian")
-    foes = _hex_foes(table, stored if stored in srd().monsters else None)
+    foes = _hex_foes(table, stored if stored in bundled().monsters else None)
     item = {**table.hexes.get(here, {}), "guardian": foes[0]["name"]}
     table = replace(
         table, hexes={**table.hexes, here: item}, touched=table.touched | {here}
@@ -930,7 +972,7 @@ def _rest(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     _no_foes(table, "a rest")
     spent = _spend(table, f"{REST}{handle}", "a rest")
     rested, result = rules.short_rest(
-        srd(), character, table.rng, _int(args, "hit_dice", 0)
+        bundled(), character, table.rng, _int(args, "hit_dice", 0)
     )
     return (
         _put_expedition(_put_pc(table, handle, rested), spent=spent),
@@ -966,7 +1008,7 @@ def _require_camp(table: Table, handle: str, character: Character) -> None:
 def _long_rest(table: Table, args: dict[str, Any]) -> tuple[Table, str]:
     handle, character = _actor(table, args, (ALIVE, DYING, STABLE))
     _require_camp(table, handle, character)
-    rested = rules.long_rest(srd(), character)
+    rested = rules.long_rest(bundled(), character)
     camped = (*table.expedition.camped, handle)
     return (
         _put_expedition(_put_pc(table, handle, rested), camped=camped),

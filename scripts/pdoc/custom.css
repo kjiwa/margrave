@@ -14,6 +14,10 @@
     color: #005c00;
 }
 
+.pdoc-code .ne {
+    color: #a61e17;
+}
+
 .pdoc .param,
 .pdoc .return-annotation {
     white-space: pre-wrap;
@@ -27,6 +31,8 @@
 
 .pdoc .docstring a,
 .pdoc .signature a,
+.pdoc .base a,
+.pdoc .modulename a,
 .pdoc .annotation a {
     text-decoration: underline;
 }
@@ -54,4 +60,9 @@ nav.pdoc a,
 .pdoc .git-button {
     display: flex;
     align-items: center;
+}
+
+/* pdoc fades its footer link to half opacity, under AA contrast. */
+.pdoc .attribution {
+    opacity: 1;
 }

@@ -5,13 +5,13 @@ from fractions import Fraction
 import pytest
 
 from margrave.dice import parse
-from margrave.srd import SRD_DIR, Srd, SrdError
+from margrave.srd import EFFECTS, SRD_DIR, Srd, SrdError, bundled
 
 FILES = ("classes", "races", "equipment", "spells", "monsters", "xp", "encounters")
 
 
-@pytest.fixture(scope="module")
-def srd():
+@pytest.fixture(name="srd", scope="module")
+def shipped():
     return Srd.load(SRD_DIR)
 
 
@@ -366,3 +366,13 @@ def test_monster_xp_is_the_xp_every_monster_of_that_cr_is_worth(srd):
 def test_monster_xp_of_a_cr_no_monster_has_is_an_error(srd):
     with pytest.raises(SrdError, match="CR 9"):
         srd.monster_xp(9)
+
+
+def test_the_bundled_slice_is_the_shipped_directory_loaded_once(srd):
+    assert bundled() is bundled()
+    assert bundled() == srd
+
+
+def test_every_effect_a_spell_can_have_is_a_key_some_spell_holds(srd):
+    held = {key for spell in srd.spells.values() for key in spell}
+    assert set(EFFECTS) <= held

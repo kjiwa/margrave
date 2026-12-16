@@ -3,13 +3,13 @@ from random import Random
 
 from margrave import characters, dice, loot
 from margrave.characters import build
-from margrave.srd import SRD_DIR, Srd
+from margrave.srd import bundled
 
-srd = Srd.load(SRD_DIR)
+srd = bundled()
 
 
 def party(*names, **changes):
-    return {n: replace(build(srd, n, "Human", "Fighter"), **changes) for n in names}
+    return {n: replace(build(n, "Human", "Fighter"), **changes) for n in names}
 
 
 def test_a_tier_pays_its_dice_times_the_coin_unit():
@@ -69,3 +69,14 @@ def test_a_hireling_outliving_every_player_takes_the_whole_haul():
     split = loot.share(pcs, 301)
     assert split.pcs["hire:1"].money == 301
     assert (split.each, split.heirs, split.half, split.hired) == (0, 0, 301, 1)
+
+
+def test_a_remainder_goes_to_the_first_living_player_even_after_a_hireling():
+    pcs = with_hireling("ada", "bob", money=0)
+    first_hireling = {"hire:1": pcs["hire:1"], "ada": pcs["ada"], "bob": pcs["bob"]}
+    split = loot.share(first_hireling, 503)
+    assert {h: c.money for h, c in split.pcs.items()} == {
+        "hire:1": 100,
+        "ada": 202,
+        "bob": 201,
+    }

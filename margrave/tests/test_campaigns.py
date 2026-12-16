@@ -4,7 +4,7 @@ import pytest
 
 from margrave import campaigns, expedition
 from margrave.characters import Character, build
-from margrave.tests.support import CAMPAIGN, SRD, TEXT, memory_repository
+from margrave.tests.support import CAMPAIGN, TEXT, memory_repository
 
 
 @pytest.fixture
@@ -13,7 +13,7 @@ def repo():
 
 
 def sheet(name="Ada"):
-    return build(SRD, name, "Human", "Fighter")
+    return build(name, "Human", "Fighter")
 
 
 def proposed(repo, *party, target=None):
@@ -31,6 +31,7 @@ def started(repo, *party, now=1000.0):
 def test_create_expedition_numbers_them_per_campaign(repo):
     first = proposed(repo, "ada")
     second = proposed(repo, "bob")
+    repo.create_campaign("other", 8)
     other = campaigns.create_expedition(
         repo, "other", expedition.propose("", "cy", "x", [], policy=TEXT)
     )

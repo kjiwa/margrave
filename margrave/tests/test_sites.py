@@ -60,5 +60,5 @@ def test_hazard_damage_is_the_srd_trap_table_by_level_and_severity(level, dice):
 
 
 def test_a_level_above_the_table_is_an_error():
-    with pytest.raises(ValueError, match="level"):
+    with pytest.raises(sites.SiteError, match="level"):
         sites.hazard(21, 1)

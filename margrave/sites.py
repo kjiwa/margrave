@@ -6,6 +6,15 @@ from typing import Any
 
 from margrave import hexmap
 
+__all__ = [
+    "ADJECTIVES",
+    "KINDS",
+    "Site",
+    "SiteError",
+    "cleared",
+    "site",
+]
+
 KINDS = ("approach", "challenge", "sanctum")
 ADJECTIVES = (
     "Ashen",
@@ -21,6 +30,7 @@ ADJECTIVES = (
     "Pale",
     "Drowned",
 )
+"""The first word of a site's name; the second is the hex's feature."""
 STAGES = {
     "ruins": ("a tumbled gatehouse", "the guarded hall", "the buried vault"),
     "cave": ("a narrow mouth", "the bone-strewn dark", "the deep chamber"),
@@ -38,13 +48,23 @@ HAZARD_DICE = (
 )
 
 
+class SiteError(ValueError):
+    """A site question the rules cannot answer."""
+
+
 @dataclass(frozen=True)
 class Site:
+    """The site a feature hex holds."""
+
     name: str
+    """Its name, such as `Hollow Cave`."""
     stages: tuple[str, str, str]
+    """The scene of each stage in `KINDS`."""
 
 
 def site(seed: int, q: int, r: int) -> Site | None:
+    """The site at the hex `(q, r)` of the map `seed` makes, or None when the hex has no
+    feature."""
     kind = hexmap.feature(seed, q, r)
     if kind is None:
         return None
@@ -67,4 +87,4 @@ def hazard(level: int, severity: int) -> str:
     for highest, dice in HAZARD_DICE:
         if level <= highest:
             return dice[severity - 1]
-    raise ValueError(f"no hazard damage for level {level}")
+    raise SiteError(f"no hazard damage for level {level}")

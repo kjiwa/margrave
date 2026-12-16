@@ -1,8 +1,7 @@
 #!/bin/sh
 # Usage: ci-wheel.sh [<distdir>]
-# Checks the wheel in two fresh venvs: alone, and with the camosur extra beside
-# camosur[openai]. The wheel is the one in <distdir>, else one built from a copy of
-# the checkout.
+# Checks the wheel in a fresh venv. The wheel is the one in <distdir>, else one built
+# from a copy of the checkout.
 set -eu
 
 readonly PROGRAM="${0##*/}"
@@ -67,24 +66,11 @@ _build() {
 }
 
 # -I keeps the checkout off the path, so imports resolve to the installed wheel.
-_check_core() {
-  python3 -I -m venv "$WORK/core"
-  set -- "$1"/*.whl
-  "$WORK/core/bin/python" -I -m pip install --quiet "$1"
-  "$WORK/core/bin/python" -I "$SCRIPT_DIR/wheel_check.py" core
-}
-
-_check_camosur() {
-  python3 -I -m venv "$WORK/camosur"
-  set -- "$1"/*.whl
-  "$WORK/camosur/bin/python" -I -m pip install --quiet "$1[camosur]" "camosur[openai]"
-  "$WORK/camosur/bin/camosur" init --dir "$WORK/run"
-  "$WORK/camosur/bin/python" -I "$SCRIPT_DIR/wheel_check.py" camosur "$WORK/run/camosur.toml"
-}
-
 _check_wheel() {
-  _check_core "$1"
-  _check_camosur "$1"
+  python3 -I -m venv "$WORK/check"
+  set -- "$1"/*.whl
+  "$WORK/check/bin/python" -I -m pip install --quiet "$1"
+  "$WORK/check/bin/python" -I "$SCRIPT_DIR/wheel_check.py"
 }
 
 main() {

@@ -12,7 +12,7 @@ PATTERN = re.compile(r"(\d*)d(\d+)([+-]\d+)?")
 
 
 class DiceError(ValueError):
-    pass
+    """A dice notation or a roll mode the rules do not allow."""
 
 
 class Dice(NamedTuple):
@@ -50,7 +50,7 @@ def roll(dice: Dice, rng: Random) -> Roll:
 
 def d20(rng: Random, mode: str = "normal") -> D20:
     if mode not in MODES:
-        raise ValueError(f"mode must be one of {', '.join(MODES)}")
+        raise DiceError(f"mode must be one of {', '.join(MODES)}")
     rolls = tuple(rng.randint(1, 20) for _ in range(1 if mode == "normal" else 2))
     kept = min(rolls) if mode == "disadvantage" else max(rolls)
     return D20(rolls, kept)

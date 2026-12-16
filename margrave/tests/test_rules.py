@@ -5,26 +5,26 @@ import pytest
 
 from margrave import rules
 from margrave.characters import build, uses_max
-from margrave.srd import SRD_DIR, Srd
-from margrave.tests.support import ScriptedRng
+from margrave.srd import bundled
+from margrave.testing import ScriptedRng
 
-srd = Srd.load(SRD_DIR)
+srd = bundled()
 
 
 def fighter(race="Human", **changes):
-    return replace(build(srd, "Ada", race, "Fighter"), **changes)
+    return replace(build("Ada", race, "Fighter"), **changes)
 
 
 def rogue(**changes):
-    return replace(build(srd, "Bo", "Human", "Rogue"), **changes)
+    return replace(build("Bo", "Human", "Rogue"), **changes)
 
 
 def wizard(**changes):
-    return replace(build(srd, "Cy", "Human", "Wizard"), **changes)
+    return replace(build("Cy", "Human", "Wizard"), **changes)
 
 
 def cleric(**changes):
-    return replace(build(srd, "Di", "Human", "Cleric"), **changes)
+    return replace(build("Di", "Human", "Cleric"), **changes)
 
 
 def test_modifier_and_proficiency():
@@ -70,7 +70,7 @@ def test_expertise_doubles_proficiency():
 
 
 def test_racial_skill_is_proficient():
-    elf = replace(build(srd, "Ed", "High Elf", "Wizard"))
+    elf = replace(build("Ed", "High Elf", "Wizard"))
     assert rules.check(srd, elf, "Perception", ScriptedRng(10)).total == 10 + 1 + 2
 
 
@@ -122,7 +122,7 @@ def test_attack_ability_and_proficiency():
     assert rules.attack(srd, rogue(), "Rapier", ScriptedRng(10), 1).bonus == 5
     assert rules.attack(srd, rogue(), "Dagger", ScriptedRng(10), 1).bonus == 5
     assert rules.attack(srd, cleric(), "Mace", ScriptedRng(10), 1).bonus == 2 + 2
-    elf = replace(build(srd, "Ed", "High Elf", "Wizard"), gear={"Longbow": 1})
+    elf = replace(build("Ed", "High Elf", "Wizard"), gear={"Longbow": 1})
     assert rules.attack(srd, elf, "Longbow", ScriptedRng(10), 1).bonus == 2 + 2
     novice = wizard(gear={"Longsword": 1})
     assert rules.attack(srd, novice, "Longsword", ScriptedRng(10), 1).bonus == -1
@@ -438,7 +438,7 @@ def test_level_up_gains_average_hp_hit_dice_and_features():
     sheet = rules.gain_xp(srd, fighter(), 900)
     assert (sheet.level, sheet.hp, sheet.hp_max, sheet.hit_dice) == (3, 28, 28, 3)
     assert sheet.uses == {"Second Wind": 1, "Action Surge": 1}
-    dwarf = rules.gain_xp(srd, build(srd, "Ed", "Hill Dwarf", "Fighter"), 300)
+    dwarf = rules.gain_xp(srd, build("Ed", "Hill Dwarf", "Fighter"), 300)
     assert dwarf.hp_max == (10 + 3 + 1) + (6 + 3 + 1)
 
 
@@ -451,7 +451,7 @@ def test_level_up_grows_slots_and_spells():
     sheet = rules.gain_xp(srd, cleric(slots=[1]), 300)
     assert (sheet.slots, sheet.slots_max) == ([2], [3])
     assert "Shield of Faith" in sheet.spells
-    sheet = rules.gain_xp(srd, build(srd, "Fi", "High Elf", "Wizard"), 2700)
+    sheet = rules.gain_xp(srd, build("Fi", "High Elf", "Wizard"), 2700)
     assert sheet.spells.count("Shocking Grasp") == 1
     assert sheet.slots == sheet.slots_max == [4, 3]
 

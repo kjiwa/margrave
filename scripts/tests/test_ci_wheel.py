@@ -39,9 +39,6 @@ def test_a_given_directory_is_checked_without_building(tmp_path, check_status):
 
     assert run.returncode == check_status, run.stdout + run.stderr
     assert f"install --quiet {dist}/margrave-0-py3-none-any.whl\n" in calls
-    assert (
-        f"{dist}/margrave-0-py3-none-any.whl[camosur] camosur[openai]" in calls
-    ) == (check_status == 0)
     assert "-m build" not in calls
     assert [path.name for path in dist.iterdir()] == ["margrave-0-py3-none-any.whl"]
 

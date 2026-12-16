@@ -1,11 +1,10 @@
 #!/bin/sh
-# Stands in for python3, a venv's python and its camosur command in test_ci_wheel.py.
+# Stands in for python3 and a venv's python in test_ci_wheel.py.
 set -eu
 
 _make_venv() {
   mkdir -p "$1/bin"
   cp "$0" "$1/bin/python"
-  cp "$0" "$1/bin/camosur"
 }
 
 _make_dists() {

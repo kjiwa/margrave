@@ -3,11 +3,17 @@
 A round ends once every living player has had a turn, or when one takes a second turn
 before then. Each hireling then heals a fallen member of the party if it can, else
 attacks the first standing foe with its weapon, and each foe makes its attacks on a
-living member picked at random. A command is a turn, and so is free text for which the
-GM plays something the speaker's own character chose to do: damage and saving throws
-are done to a character, and travel is movement. A death save is the turn of whoever
-rolls it, and saving again ends the round. A command that cannot be played changes
-nothing.
+living member picked at random.
+
+A player acts by command (`take_turn`) or by free text, which the game master answers
+with calls (`begin_free`, `free_call`, `end_free`, or `pass_by` when no one answers). A
+command is a turn, and so is free text for which the game master plays something the
+speaker's own character chose to do: damage and saving throws are done to a character,
+and travel is movement. A bonus action leaves the turn open. A death save is the turn of
+whoever rolls it, and saving again ends the round. A command that cannot be played
+changes nothing. Outside a fight there are no turns, only actions.
+
+Each function returns the next table and the calls it made.
 """
 
 from dataclasses import replace
@@ -17,20 +23,38 @@ from typing import Any, NamedTuple
 from margrave import actions, rules
 from margrave.actions import BONUSED, TURN, Call
 from margrave.characters import ALIVE, DYING, STABLE, Character
-from margrave.table import Table, srd
+from margrave.srd import bundled
+from margrave.table import Table
+
+__all__ = [
+    "Act",
+    "begin_free",
+    "end_free",
+    "free_call",
+    "hit_dice_to_spend",
+    "pass_by",
+    "take_turn",
+    "weapons",
+]
 
 
 class Act(NamedTuple):
-    tool: str
+    """A command: the action a player asks for."""
+
+    action: str
+    """The name of the action, one of `margrave.actions.SPECS`."""
     args: dict[str, Any]
+    """Its arguments, as `margrave.actions.call` takes them."""
 
 
 def weapons(character: Character) -> list[str]:
     """The weapons carried, the class's own first."""
-    return [name for name in character.gear if name in srd().equipment["weapons"]]
+    return [name for name in character.gear if name in bundled().equipment["weapons"]]
 
 
 def hit_dice_to_spend(character: Character) -> int:
+    """The hit dice a short rest should spend: one for a character that is hurt, else
+    none."""
     return int(character.hp < character.hp_max)
 
 
@@ -38,10 +62,10 @@ def hit_dice_to_spend(character: Character) -> int:
 SNEAK_PROPERTY, SNEAK_KIND = "finesse", "ranged"
 # The states in which a hireling shares its hirer's rest; a long rest needs 1 hit point.
 RESTERS = {"rest": (ALIVE, STABLE), "long_rest": (ALIVE,)}
-MOVE = "move"  # the tool that travels: SRD 5.1 lets a turn move and also act
-INFLICTED = ("damage", "foe_attack")  # tools whose `pc` is the one acted on
-# In `Table.acted`: the speaker took a turn in this GM turn, whose tallies then outlast
-# a round that another speaker closes.
+MOVE = "move"  # the action that travels: SRD 5.1 lets a turn move and also act
+INFLICTED = ("damage", "foe_attack")  # actions whose `pc` is the one acted on
+# In `Table.acted`: the speaker took a turn in this reply of the game master, whose
+# tallies then outlast a round that another speaker closes.
 DID = "did"
 
 Played = tuple[Table, list[Call]]
@@ -96,8 +120,8 @@ def take_turn(board: Table, handle: str, act: Act) -> Played:
 def _turn(board: Table, handle: str, act: Act) -> Played:
     status = board.pcs[handle].status
     taken = handle in had_turn(board)
-    saving = status == DYING and act.tool == "death_save"
-    again = taken and act.tool != MOVE and (status == ALIVE or saving)
+    saving = status == DYING and act.action == "death_save"
+    again = taken and act.action != MOVE and (status == ALIVE or saving)
     if not (saving or (status == DYING and not taken)):
         refused = _refusal(board, handle, act, again)
         if refused:
@@ -127,7 +151,8 @@ def _owed_saves(board: Table, speakers: frozenset[str]) -> Played:
 
 
 def begin_free(board: Table, speakers: frozenset[str]) -> Played:
-    """Before the GM plays the speakers' free text: the dying save."""
+    """Opens the game master's reply to the free text of `speakers`: the dying among them
+    roll their death saves."""
     board, saved = _owed_saves(_for(board, speakers), speakers)
     board = _unspent(board, speakers)
     for handle in speakers:
@@ -145,7 +170,7 @@ def _chosen(name: str, args: dict[str, Any]) -> bool:
 def free_call(
     board: Table, name: str, args: dict[str, Any], speakers: frozenset[str]
 ) -> Played:
-    """One of the GM's calls, last in the list. The first a living speaker's character
+    """One of the game master's calls. The first that a living speaker's character
     chooses opens their turn: a second turn closes the round first, and their dying
     hirelings save. While foes stand the turn is spent as soon as the call works."""
     handle = actions.handle_of(board, args)
@@ -181,8 +206,8 @@ def _open_turn(board: Table, handle: str, name: str, args: dict[str, Any]) -> Pl
 
 
 def end_free(board: Table, speakers: frozenset[str]) -> Played:
-    """After the GM's turn: the round closes if it is due and a speaker took a turn in
-    it, by an action or a death save."""
+    """Closes the game master's reply: the round closes if it is due and a speaker took
+    a turn in it, by an action or a death save."""
     if board.ending:
         return board, []
     took = [
@@ -196,8 +221,8 @@ def end_free(board: Table, speakers: frozenset[str]) -> Played:
 
 
 def pass_by(board: Table, speakers: frozenset[str]) -> Played:
-    """Free text that no GM plays: the dying still save, and the round goes on when no
-    player is left standing."""
+    """Free text that no game master answers: the dying still save, and the round goes
+    on when no player is left standing."""
     after, saved = _owed_saves(board, speakers)
     after, ended = carry_on(after)
     return after, saved + ended
@@ -285,7 +310,7 @@ def _heal(board: Table, key: str, character: Character) -> Played:
     one to heal or nothing to heal with."""
     fallen = [k for k, c in board.pcs.items() if c.status in (DYING, STABLE)]
     for name in character.spells if fallen else ():
-        spell = srd().spells[name]
+        spell = bundled().spells[name]
         if "heal" not in spell or spell["casting_time"] not in (
             actions.CAST_ACTION,
             actions.CAST_BONUS,
@@ -303,7 +328,7 @@ def _heal(board: Table, key: str, character: Character) -> Played:
 def _foes_attack(board: Table) -> Played:
     calls: list[Call] = []
     for foe in board.expedition.foes:
-        monster = srd().monsters[foe["name"]]
+        monster = bundled().monsters[foe["name"]]
         for attack in monster.get("multiattack") or [monster["attacks"][0]["name"]]:
             targets = [k for k, c in board.pcs.items() if c.status == ALIVE]
             if not targets:
@@ -314,21 +339,25 @@ def _foes_attack(board: Table) -> Played:
     return board, calls
 
 
-def _sneaks(board: Table, key: str, character: Character, weapon: str) -> bool:
+def _sneaks(board: Table, key: str, character: Character, weapon: str | None) -> bool:
     """A rogue's Sneak Attack, which needs an ally standing by to distract the foe."""
-    data = srd().equipment["weapons"][weapon]
+    known = {
+        name.casefold(): data for name, data in bundled().equipment["weapons"].items()
+    }
+    data = known.get(str(weapon).casefold())
     return (
-        rules.has_sneak_attack(srd(), character)
+        data is not None
+        and rules.has_sneak_attack(bundled(), character)
         and (SNEAK_PROPERTY in data["properties"] or data["kind"] == SNEAK_KIND)
         and any(k != key and c.status == ALIVE for k, c in board.pcs.items())
     )
 
 
-def _attack(board: Table, key: str, weapon: str, aimed: str | None) -> Played:
+def _attack(board: Table, key: str, weapon: str | None, aimed: str | None) -> Played:
     """The attacks of one action, on `aimed` while it stands and then on the next foe."""
     calls: list[Call] = []
     character = board.pcs[key]
-    for _ in range(rules.attacks_per_action(srd(), character)):
+    for _ in range(rules.attacks_per_action(bundled(), character)):
         standing = [f["id"] for f in board.expedition.foes]
         if not standing:
             break
@@ -347,28 +376,30 @@ def _attack(board: Table, key: str, weapon: str, aimed: str | None) -> Played:
 
 def _rest(board: Table, handle: str, act: Act) -> Played:
     """The player's short or long rest, and their hirelings' with it."""
-    board, made = actions.call(board, act.tool, act.args)
+    board, made = actions.call(board, act.action, act.args)
     calls = [made]
     if not made.ok:
         return board, calls
     for key, character in board.pcs.items():
-        if character.hirer != handle or character.status not in RESTERS[act.tool]:
+        if character.hirer != handle or character.status not in RESTERS[act.action]:
             continue
-        board, made = actions.call(board, act.tool, _hireling_rest(act, key, character))
+        board, made = actions.call(
+            board, act.action, _hireling_rest(act, key, character)
+        )
         calls.append(made)
     return board, calls
 
 
 def _hireling_rest(act: Act, key: str, character: Character) -> dict[str, Any]:
-    if act.tool == "long_rest":
+    if act.action == "long_rest":
         return {"pc": key}
     return {"pc": key, "hit_dice": hit_dice_to_spend(character)}
 
 
 def _perform(board: Table, handle: str, act: Act) -> Played:
-    if act.tool == "attack":
-        return _attack(board, handle, act.args["weapon"], act.args["foe"])
-    if act.tool in RESTERS:
+    if act.action == "attack":
+        return _attack(board, handle, act.args.get("weapon"), act.args.get("foe"))
+    if act.action in RESTERS:
         return _rest(board, handle, act)
-    board, made = actions.call(board, act.tool, act.args)
+    board, made = actions.call(board, act.action, act.args)
     return board, [made]
