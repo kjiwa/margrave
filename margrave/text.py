@@ -26,6 +26,12 @@ class TextPolicy(NamedTuple):
     """`command(noun, verb, *values)` is the command as a player types it, for messages
     that tell a player what to type. By default its non-empty words joined by spaces."""
 
+    def __repr__(self) -> str:
+        # The default is in the signature of every function that takes a policy.
+        if self == TextPolicy():
+            return "TextPolicy()"
+        return f"TextPolicy(names_someone={self.names_someone!r}, command={self.command!r})"
+
 
 def printable(text: str) -> bool:
     """Whether every character of `text` is printable ASCII (space to `~`)."""

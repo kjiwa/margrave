@@ -23,3 +23,9 @@ def test_text_is_printable_when_every_character_is_ascii_from_space_to_tilde():
     assert printable("") and printable("Plain text, ~!")
     for text in ("tab\there", "line\nbreak", "café", "Ａ", "\x7f"):
         assert not printable(text)
+
+
+def test_the_default_policy_reads_as_its_own_call():
+    assert repr(TextPolicy()) == "TextPolicy()"
+    assert repr(TextPolicy(command=str)) != "TextPolicy()"
+    assert "command=<class 'str'>" in repr(TextPolicy(command=str))
