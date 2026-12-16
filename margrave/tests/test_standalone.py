@@ -89,6 +89,7 @@ def _comments(source: str) -> list[tuple[int, str]]:
     ]
 
 
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the git checkout")
 def test_no_tracked_file_names_the_host():
     pattern = re.compile(HOST, re.IGNORECASE)
     offenders = [

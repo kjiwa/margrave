@@ -78,7 +78,7 @@ flowchart LR
 ```
 
 - **campaign**: one game, named in the repository. Its item holds the map `seed`; it owns characters, expeditions, discovered hexes and the journal.
-- **handle**: the string a host knows a player by. It keys a player's character and place in a party.
+- **handle**: the string a host knows a player by. It keys a player's character and place in a party, and is compared exactly; only an action's `pc` argument matches it in any case.
 - **game master**: whoever chooses the actions and tells the story, a person or a program the host runs.
 - **expedition**: a party's trip from town. It is proposed, active, then done when the party comes home.
 - **table**: the state actions resolve on (`margrave.table.Table`): the expedition, its party, the discovered hexes, the dice and the clock.

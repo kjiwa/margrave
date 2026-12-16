@@ -169,6 +169,21 @@ def test_a_weapon_named_in_any_case_is_played():
     assert names(calls) == ["attack"] and calls[0].ok
 
 
+def test_an_attack_that_names_no_weapon_is_refused():
+    board = fight(ScriptedRng())
+    after, calls = rounds.take_turn(
+        board, "ada", rounds.Act("attack", {"pc": "ada", "foe": "ogre-1"})
+    )
+    assert after == board
+    assert calls and not any(c.ok for c in calls)
+
+
+def test_an_attack_that_names_no_foe_is_on_the_first_standing():
+    act = rounds.Act("attack", {"pc": "ada", "weapon": "Longsword"})
+    _, calls = rounds.take_turn(fight(ScriptedRng(MISS)), "ada", act)
+    assert calls[0].ok and calls[0].args["foe"] == "ogre-1"
+
+
 def test_a_command_that_cannot_be_played_changes_nothing():
     rng = ScriptedRng()
     board = fight(rng)

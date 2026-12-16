@@ -31,7 +31,7 @@ class ScriptedRng(Random):
     """A random source that rolls the `values` given, in order, and checks each against
     the die it is asked for. Every die is allowed unless `sides` lists the ones that
     are. `choice` picks the first option. A value that is not a legal roll, a die not
-    allowed or a script that has run out raises `ValueError`; `bounds` holds the
+    allowed or a script that has run out raises `AssertionError`; `bounds` holds the
     `(low, high)` of every roll made.
     """
 
@@ -43,12 +43,12 @@ class ScriptedRng(Random):
 
     def randint(self, a: int, b: int) -> int:
         if a != 1 or b not in self.sides:
-            raise ValueError(f"no die from {a} to {b}; the dice are {self.sides}")
+            raise AssertionError(f"no die from {a} to {b}; the dice are {self.sides}")
         if not self.values:
-            raise ValueError("the script of rolls has run out")
+            raise AssertionError("the script of rolls has run out")
         value = self.values.pop(0)
         if not a <= value <= b:
-            raise ValueError(f"{value} is not a roll of a d{b}")
+            raise AssertionError(f"{value} is not a roll of a d{b}")
         self.bounds.append((a, b))
         return value
 
@@ -64,7 +64,7 @@ def character(class_: str = "Fighter", name: str = "ada", **changes: Any) -> Cha
 def table_with(
     rng: Random | None = None,
     pcs: Mapping[str, Character] | None = None,
-    actors: Iterable[str] = ("ada",),
+    actors: Iterable[str] | None = None,
     foes: Iterable[dict[str, Any]] = (),
     here: Hex = (0, 0),
     **changes: Any,
@@ -72,15 +72,16 @@ def table_with(
     """A table at `NOW` on an active expedition, with `foes` standing at `here`.
 
     `pcs` maps handles to characters and defaults to `ada` and `bob`, human fighters;
-    keys starting with `hire:` are hirelings. `actors` are the handles whose turn it is,
-    `rng` defaults to a `ScriptedRng` with no rolls and `changes` are fields of the
-    expedition to replace.
+    keys starting with `hire:` are hirelings, and the first player leads. `actors` are
+    the handles whose turn it is, by default the leader. `rng` defaults to a
+    `ScriptedRng` with no rolls and `changes` are fields of the expedition to replace.
+    An action that raises fails the test: the table's `on_failure` raises the error.
     """
     party = dict(pcs or {"ada": character(), "bob": character(name="bob")})
-    exp = expedition.propose("0001", "ada", "find the tower", [])
-    for handle in list(party)[1:]:
-        if not handle.startswith(expedition.HIRE_PREFIX):
-            exp = expedition.join(exp, handle, [])
+    leader, *others = (h for h in party if not h.startswith(expedition.HIRE_PREFIX))
+    exp = expedition.propose("0001", leader, "find the tower", [])
+    for handle in others:
+        exp = expedition.join(exp, handle, [])
     exp = replace(exp, status=expedition.ACTIVE, started=NOW, hex=here)
     exp = replace(exp, foes=tuple(foes), **changes)
     return Table(
@@ -91,8 +92,13 @@ def table_with(
         expedition=exp,
         pcs=party,
         hexes={},
-        actors=frozenset(actors),
+        actors=frozenset((leader,) if actors is None else actors),
+        on_failure=_raise,
     )
+
+
+def _raise(action: str, error: Exception) -> None:
+    raise error
 
 
 def party_away(

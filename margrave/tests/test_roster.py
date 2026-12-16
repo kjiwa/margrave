@@ -225,6 +225,17 @@ def test_abandon_ends_a_proposed_expedition_and_refunds_its_hirelings(repo):
     )
 
 
+def test_abandon_ends_a_proposed_expedition_of_a_handle_with_no_character(
+    repo, monkeypatch
+):
+    waiting = proposed(repo, "ada")
+    monkeypatch.setattr(repo, "pc", lambda campaign, handle: {})
+    assert [e.id for e in roster.abandon(repo, CAMPAIGN, "ada", now=NOW)] == [
+        waiting.id
+    ]
+    assert in_repo(repo, waiting).status == expedition.DONE
+
+
 @pytest.mark.parametrize(
     "end",
     [

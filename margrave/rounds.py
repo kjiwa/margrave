@@ -339,12 +339,12 @@ def _foes_attack(board: Table) -> Played:
     return board, calls
 
 
-def _sneaks(board: Table, key: str, character: Character, weapon: str) -> bool:
+def _sneaks(board: Table, key: str, character: Character, weapon: str | None) -> bool:
     """A rogue's Sneak Attack, which needs an ally standing by to distract the foe."""
     known = {
         name.casefold(): data for name, data in bundled().equipment["weapons"].items()
     }
-    data = known.get(weapon.casefold())
+    data = known.get(str(weapon).casefold())
     return (
         data is not None
         and rules.has_sneak_attack(bundled(), character)
@@ -353,7 +353,7 @@ def _sneaks(board: Table, key: str, character: Character, weapon: str) -> bool:
     )
 
 
-def _attack(board: Table, key: str, weapon: str, aimed: str | None) -> Played:
+def _attack(board: Table, key: str, weapon: str | None, aimed: str | None) -> Played:
     """The attacks of one action, on `aimed` while it stands and then on the next foe."""
     calls: list[Call] = []
     character = board.pcs[key]
@@ -398,7 +398,7 @@ def _hireling_rest(act: Act, key: str, character: Character) -> dict[str, Any]:
 
 def _perform(board: Table, handle: str, act: Act) -> Played:
     if act.action == "attack":
-        return _attack(board, handle, act.args["weapon"], act.args["foe"])
+        return _attack(board, handle, act.args.get("weapon"), act.args.get("foe"))
     if act.action in RESTERS:
         return _rest(board, handle, act)
     board, made = actions.call(board, act.action, act.args)

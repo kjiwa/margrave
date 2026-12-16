@@ -26,7 +26,7 @@
 - An integer argument that is not a whole number (`"--5"`, `"1.5"`, `""`) is refused in the action's own words.
 - `roster.abandon` ends a proposed expedition the handle is alone in and refunds its hirelings, instead of reporting it and leaving it open.
 - `roster.upkeep` no longer brings home an expedition that is being played: every resolved action is the party's turn.
-- `rounds.take_turn` plays a weapon named in any case and refuses one the SRD slice lacks, instead of raising `KeyError`.
+- `rounds.take_turn` plays a weapon named in any case, refuses one the SRD slice lacks or an attack that names none, and aims an attack that names no foe at the first standing, instead of raising `KeyError`.
 - The remainder of a split of coins goes to the first living player, not to a hireling that came first.
 - `MemoryRepository` refuses a write to a campaign it does not hold with `LookupError`, and `table.load` raises `LookupError` for a campaign that does not exist instead of `KeyError: 'seed'`.
 - `characters.build` refuses an empty name or one that is not printable ASCII.

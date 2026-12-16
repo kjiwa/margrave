@@ -115,9 +115,22 @@ def leave(
     me = _character(repo, campaign, handle)
     if exp.status == ACTIVE:
         return _leave_active(repo, campaign, exp, handle, me, now, author, policy)
+    return _withdraw(repo, campaign, exp, handle, me, now)
+
+
+def _withdraw(
+    repo: Repository,
+    campaign: str,
+    exp: Expedition,
+    handle: str,
+    me: Character | None,
+    now: float,
+) -> bool:
+    """Leaves the proposed expedition, refunding the wage of its hirelings to `me`."""
     left = expedition.leave(exp, handle, now)
-    refunded = town.refund(me, len(expedition.hired_by(exp, handle)))
-    return campaigns.save_expedition(repo, campaign, left, {handle: refunded})
+    hired = len(expedition.hired_by(exp, handle))
+    refunded = {} if me is None else {handle: town.refund(me, hired)}
+    return campaigns.save_expedition(repo, campaign, left, refunded)
 
 
 def _leave_active(
@@ -320,7 +333,9 @@ def abandon(
                 repo, campaign, exp, now=now, author=author, policy=policy
             )
         else:
-            done = leave(repo, campaign, exp, handle, now=now)
+            item = repo.pc(campaign, handle)
+            me = Character.from_item(item) if item else None
+            done = _withdraw(repo, campaign, exp, handle, me, now)
         if done:
             ended.append(exp)
     return ended

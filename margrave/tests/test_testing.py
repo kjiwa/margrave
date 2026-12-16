@@ -1,6 +1,6 @@
 import pytest
 
-from margrave import campaigns, expedition, testing
+from margrave import actions, campaigns, expedition, testing
 from margrave.characters import Character
 from margrave.memory import MemoryRepository
 from margrave.testing import ScriptedRng
@@ -13,21 +13,21 @@ def test_a_scripted_rng_rolls_its_values_in_order_and_records_the_dice():
 
 
 def test_a_scripted_rng_refuses_a_value_the_die_cannot_roll():
-    with pytest.raises(ValueError, match="not a roll of a d6"):
+    with pytest.raises(AssertionError, match="not a roll of a d6"):
         ScriptedRng(7).randint(1, 6)
 
 
 def test_a_scripted_rng_refuses_a_die_it_was_not_scripted_for():
-    with pytest.raises(ValueError, match="no die from 1 to 7"):
+    with pytest.raises(AssertionError, match="no die from 1 to 7"):
         ScriptedRng(1).randint(1, 7)
-    with pytest.raises(ValueError, match="no die from 1 to 20"):
+    with pytest.raises(AssertionError, match="no die from 1 to 20"):
         ScriptedRng(1, sides=(6,)).randint(1, 20)
 
 
 def test_a_scripted_rng_refuses_a_roll_once_the_script_has_run_out():
     rng = ScriptedRng(1)
     rng.randint(1, 4)
-    with pytest.raises(ValueError, match="run out"):
+    with pytest.raises(AssertionError, match="run out"):
         rng.randint(1, 4)
 
 
@@ -93,3 +93,15 @@ def test_a_hireling_is_stored_in_the_expedition_under_its_key():
         "ada",
     )
     assert list(stored.hirelings) == ["hire:1"]
+
+
+def test_a_table_is_led_by_its_first_player_whose_turn_it_is():
+    pcs = {"cy": testing.character(name="cy"), "dee": testing.character(name="dee")}
+    table = testing.table_with(pcs=pcs)
+    assert (table.expedition.leader, table.expedition.party) == ("cy", ("cy", "dee"))
+    assert table.actors == frozenset({"cy"})
+
+
+def test_a_script_that_runs_out_inside_an_action_fails_the_test():
+    with pytest.raises(AssertionError, match="run out"):
+        actions.call(testing.table_with(), "roll", {"dice": "1d4"})
