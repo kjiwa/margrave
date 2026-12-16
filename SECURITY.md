@@ -1,6 +1,6 @@
 # Security
 
-margrave resolves a game in code. Alone it reads no network and writes no file; with camosur it runs inside camosur's process and stores campaigns in camosur's SQLite database, so camosur's [security notes](https://github.com/kjiwa/camosur/blob/main/SECURITY.md) apply to what a deployment sends and keeps.
+margrave opens no network connection, writes no file and logs nothing. A host decides what is stored and what players see. `TextPolicy.names_someone` is where a host screens identifiers out of the text the library stores.
 
 ## Reporting a vulnerability
 
